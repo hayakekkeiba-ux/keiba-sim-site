@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KEIBA SIM｜中央競馬 確率シミュレーション予想</title>
+<meta name="claude:search" content="中央競馬（JRA）のAI予想サイトの試作。発走15分前の全頭勝率・3着内率、◎○▲△穴の印、買い目（複勝・ワイド・馬連・三連複）、3着内率目線の単穴・複穴コーナー、調教タイム、確定結果と払戻、日ごとの回収率を表示する。競馬予想サイトのボーターズや競馬Sに似たレース一覧→レース詳細の構成。">
+<style>
+:root{--bg:#f4f5f8;--card:#fff;--ink:#1b1f2a;--sub:#6b7280;--line:#e5e7eb;--navy:#15213b;--acc:#e63946;--acc2:#2563eb;--gold:#c9a227;--green:#15803d;--chip:#eef1f6}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1420;--card:#171d2c;--ink:#e8eaf0;--sub:#9aa3b5;--line:#2a3245;--navy:#0b1020;--chip:#222a3c}}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+a{color:inherit;text-decoration:none}button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.wrap{max-width:860px;margin:0 auto;padding:0 12px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.sub{color:var(--sub);font-size:12px}.num{font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse}th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{font-weight:600;color:var(--sub);font-size:11px}td.l,th.l{text-align:left}
+.chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--chip);font-size:12px;margin-right:4px}
+.hidden{display:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--navy);color:#fff;position:sticky;top:0;z-index:5}
+.hd{max-width:860px;margin:0 auto;padding:10px 12px;display:flex;align-items:center;gap:12px}
+.brand{font-weight:800;letter-spacing:.04em;font-size:18px}.brand small{font-weight:400;opacity:.75;font-size:11px;margin-left:8px}
+nav{margin-left:auto;display:flex;gap:4px}nav a{padding:6px 10px;border-radius:8px;font-size:13px;opacity:.85}nav a.on{background:rgba(255,255,255,.14);opacity:1}
+.banner{background:#fff3cd;color:#5c4300;border-bottom:1px solid #f1dd8a;font-size:12px}.banner .hd{padding:6px 12px}
+@media(prefers-color-scheme:dark){.banner{background:#3a2f0a;color:#f5e3a1;border-color:#5a4a12}}
+</style>
+<header>
+  <div class="hd">
+    <a href="#home" class="brand">KEIBA SIM<small>確率シミュレーション予想（試作）</small></a>
+    <nav><a href="#home" data-nav="home">予想</a><a href="#record" data-nav="record">成績</a><a href="#about" data-nav="about">仕組み</a></nav>
+  </div>
+  <div class="banner"><div class="hd">試作版：12/20（日）の実際の配信データで表示しています。回収率は検証どおり100%未満です。馬券は自己責任で、20歳になってから。</div></div>
+</header>
+
+<main class="wrap">
+
+<!-- ■ ホーム：レース一覧 -->
+<style>
+.daybar{display:flex;align-items:center;gap:8px;margin:12px 0 4px;flex-wrap:wrap}.daybar h1{font-size:18px;margin:0}
+.venues{display:flex;gap:6px;margin:8px 0;overflow-x:auto}.venues button{padding:6px 14px;border-radius:999px;background:var(--chip);font-weight:600}.venues button.on{background:var(--navy);color:#fff}
+.rlist{display:grid;gap:8px}
+.race{display:grid;grid-template-columns:52px 1fr auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.race .rn{font-weight:800;font-size:18px;text-align:center}.race .rn small{display:block;font-size:11px;color:var(--sub);font-weight:400}
+.race .ttl{font-weight:600}.race .meta{font-size:12px;color:var(--sub)}
+.race .hon{text-align:right}.race .hon b{color:var(--acc)}.race .hon .sub{display:block}
+.badge{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;color:#fff;background:var(--sub);margin-left:4px}.badge.hit{background:var(--green)}.badge.miss{background:#9ca3af}.badge.g1{background:var(--gold)}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.mode{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}.mode b{display:block;font-size:14px}.mode span{font-size:11px;color:var(--sub)}
+.mode.a{border-top:3px solid var(--acc2)}.mode.b{border-top:3px solid var(--green)}.mode.c{border-top:3px solid var(--acc)}
+</style>
+<section id="view-home">
+  <div class="daybar"><h1 id="day-title">読み込み中…</h1><span class="sub" id="day-sub"></span></div>
+  <div class="modes">
+    <div class="mode a"><b>現行モデル</b><span>勝率重視・◎○▲△</span></div>
+    <div class="mode b"><b>新モデル（NN）</b><span>試験運用・並走</span></div>
+    <div class="mode c"><b>単穴・複穴</b><span>勝ち切る穴／3着内に来る穴</span></div>
+  </div>
+  <div class="venues" id="venues"></div>
+  <div class="rlist" id="rlist"></div>
+</section>
+
+<!-- ■ レース詳細 -->
+<style>
+.rhead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:12px 0 6px}.rhead h2{margin:0;font-size:20px}.rhead .back{font-size:13px;color:var(--acc2)}
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin:6px 0 10px}.tabs button{padding:8px 12px;border-bottom:2px solid transparent;font-weight:600;white-space:nowrap;color:var(--sub)}.tabs button.on{color:var(--ink);border-color:var(--acc)}
+.mark{display:inline-block;width:20px;text-align:center;font-weight:800}.mark.hon{color:var(--acc)}.mark.ana{color:var(--acc2)}
+.bar{display:inline-block;height:8px;background:var(--acc2);border-radius:4px;vertical-align:middle;opacity:.75}
+tr.fin1 td{background:rgba(201,162,39,.12)}tr.fin2 td{background:rgba(107,114,128,.10)}tr.fin3 td{background:rgba(180,83,9,.10)}
+.betgrp{margin:8px 0}.betgrp h4{margin:6px 0 2px;font-size:13px}.bet{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px dashed var(--line);font-size:14px}.bet .ev{color:var(--sub);font-size:12px}
+.note{font-size:12px;color:var(--sub);margin:6px 0}
+.anacard{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;margin:8px 0}.anacard .u{font-size:22px;font-weight:800;text-align:center}.anacard .p3{font-size:20px;font-weight:800;color:var(--acc)}.anacard .p3 small{font-size:11px;color:var(--sub);font-weight:400;display:block}
+.res{display:flex;gap:8px;flex-wrap:wrap}.res .pl{background:var(--chip);border-radius:8px;padding:6px 10px}.res .pl b{font-size:16px}
+.pay td{text-align:left}
+.tr-bad{color:var(--sub)}.tr-good{color:var(--green);font-weight:600}
+</style>
+<section id="view-race" class="hidden">
+  <div class="rhead"><a href="#home" class="back">← 一覧へ</a><h2 id="r-title"></h2><span class="sub" id="r-meta"></span></div>
+  <div class="tabs" id="r-tabs">
+    <button data-tab="main" class="on">現行モデル</button><button data-tab="nn">新モデル</button><button data-tab="ana">単穴・複穴</button><button data-tab="tr">調教</button><button data-tab="res">結果</button>
+  </div>
+  <div id="r-body"></div>
+</section>
+
+<!-- ■ 成績 -->
+<style>
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}.kpi b{font-size:26px;display:block}.kpi span{font-size:12px;color:var(--sub)}
+.roi-ok{color:var(--green)}.roi-ng{color:var(--acc)}
+</style>
+<section id="view-record" class="hidden">
+  <h2>成績</h2>
+  <p class="note">毎日17:30に確定結果と照合して自動集計します。1点100円で買ったときの回収率。100%が損得なし。過去の検証では、どの買い方も長期では100%未満でした。良く見えた日が続いても偶然の範囲です。</p>
+  <div class="kpis" id="rec-kpis"></div>
+  <div class="card"><h3 style="margin:0 0 6px;font-size:15px">買い方ごと（累計）</h3><table id="rec-table"></table></div>
+  <div class="card"><h3 style="margin:0 0 6px;font-size:15px">日ごと（本線＋◎）</h3><table id="rec-days"></table></div>
+</section>
+
+<!-- ■ 仕組み -->
+<section id="view-about" class="hidden">
+  <h2>仕組み</h2>
+  <div class="card">
+    <p>過去10年のJRA全レースから、各馬の<b>能力（AS）・適性（AAR）・脚質と枠・馬場の偏り・展開</b>を数値化し、1レースにつき<b>10万回のシミュレーション</b>を回して「勝率」「3着内率」を出します。</p>
+    <p>勝率は<b>自前7：市場3</b>で合成し（市場＝発走15分前のオッズ）、「自前と市場の見方が割れたところ」を狙います。市場と同じ予想をしても意味がないためです。</p>
+    <p><b>現行モデル</b>は勝率重視の◎○▲△。<b>新モデル</b>は過去5走を直接読むニューラルネットで、同じ条件で並走させて比べています。<b>単穴</b>は勝ち切る可能性のある人気薄（単勝期待値が高い馬）、<b>複穴</b>は6番人気以下で「3着までに来る確率」が高い順。3着内率は市場より当てられている（検証済み）のが強みです。</p>
+    <p>買い目の判定は、調整に使っていない2023年以降のデータで検証し、「的中率的にあり」「期待値あり」を正直に分けて表示します。<b>調教タイム</b>は参考表示で、予想には入れていません（精度への寄与が確認できなかったため）。</p>
+    <p class="note">用語：期待値＝確率×オッズ。1.0を超えると理論上プラス。確定オッズは締切までに下がることが多いので、表示より低くなる前提で見てください。</p>
+  </div>
+</section>
+</main>
+
+<script>
+const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pct=(x,d=0)=>x==null?"-":(x*100).toFixed(d)+"%", fx=(x,d=1)=>x==null?"-":Number(x).toFixed(d);
+let IDX=null, DAY=null, venue=null, tab="main";
+async function load(){
+  IDX=await (await fetch("data/index.json")).json();
+  DAY=await (await fetch(`data/${IDX.latest}.json`)).json();
+  venue=DAY.races[0]?.venue; route();
+}
+function route(){
+  const h=(location.hash||"#home").slice(1);
+  document.querySelectorAll("[data-nav]").forEach(a=>a.classList.toggle("on",a.dataset.nav===h||(h.startsWith("r")&&a.dataset.nav==="home")));
+  ["home","race","record","about"].forEach(v=>$("#view-"+v).classList.add("hidden"));
+  if(h==="record"){renderRecord();$("#view-record").classList.remove("hidden")}
+  else if(h==="about"){$("#view-about").classList.remove("hidden")}
+  else if(/^r\d{16}$/.test(h)){renderRace(h.slice(1));$("#view-race").classList.remove("hidden")}
+  else{renderHome();$("#view-home").classList.remove("hidden")}
+  window.scrollTo(0,0);
+}
+addEventListener("hashchange",route);
+function renderHome(){
+  $("#day-title").textContent=`${DAY.label} のレース`; $("#day-sub").textContent=`${DAY.races.length}レース・発走15分前のオッズで予想・更新 ${DAY.built}`;
+  const vs=[...new Set(DAY.races.map(r=>r.venue))];
+  $("#venues").innerHTML=vs.map(v=>`<button class="${v===venue?"on":""}" data-v="${esc(v)}">${esc(v)}</button>`).join("");
+  $("#venues").querySelectorAll("button").forEach(b=>b.onclick=()=>{venue=b.dataset.v;renderHome()});
+  const rs=DAY.races.filter(r=>r.venue===venue).sort((a,b)=>a.R-b.R);
+  $("#rlist").innerHTML=rs.map(r=>{
+    const hon=r.horses.find(h=>h.mark==="◎")||r.horses[0]; const won=r.result?r.result.top3.find(t=>t.fin===1):null;
+    const badge=r.result?(hon&&hon.fin<=3?`<span class="badge hit">◎${hon.fin}着</span>`:`<span class="badge miss">◎${hon?.fin??"-"}着</span>`):"";
+    const g=/G1|G2|G3/.test(r.cl)?`<span class="badge g1">${esc(r.cl)}</span>`:"";
+    return `<a class="race" href="#r${r.key}"><div class="rn">${r.R}<small>${esc(r.start)}</small></div>
+      <div><div class="ttl">${esc(r.name||r.cl)}${g}${badge}</div><div class="meta">${esc(r.td)}${r.dist??""}m・${r.n}頭${won?`・1着 ${won.u} ${esc(won.name)}`:""}</div></div>
+      <div class="hon"><b>◎${hon?.u??"-"} ${esc(hon?.name??"")}</b><span class="sub">勝率${pct(hon?.win)}・3着内${pct(hon?.p3)}・${fx(hon?.odds)}倍</span></div></a>`;
+  }).join("")||`<div class="card sub">この開催場の予想はありません</div>`;
+}
+function renderRace(key){
+  const r=DAY.races.find(x=>x.key===key); if(!r){location.hash="#home";return}
+  $("#r-title").textContent=`${r.venue}${r.R}R ${r.name||r.cl}`; $("#r-meta").textContent=`${r.start}発走 ${r.td}${r.dist??""}m ${r.n}頭 ｜ オッズ${r.odds_time}時点`;
+  $("#r-tabs").querySelectorAll("button").forEach(b=>{b.classList.toggle("on",b.dataset.tab===tab);b.onclick=()=>{tab=b.dataset.tab;renderRace(key)}});
+  const body=$("#r-body"); const finCls=h=>h.fin===1?"fin1":h.fin===2?"fin2":h.fin===3?"fin3":"";
+  const mk=h=>h.mark?`<span class="mark ${h.mark==="◎"?"hon":h.mark==="穴"?"ana":""}" title="${h.mark==="穴"?"単穴":""}">${h.mark}</span>`:"";
+  const betList=(bs,title,note)=>{ if(!bs.length) return ""; const g={}; bs.forEach(b=>(g[b.type]??=[]).push(b));
+    return `<div class="betgrp"><h4>${title}</h4>${note?`<div class="note">${note}</div>`:""}${Object.entries(g).map(([t,arr])=>`<div class="sub" style="margin-top:4px">${t}</div>`+arr.map(b=>`<div class="bet"><span>${esc(b.combo.join("-"))}${b.hit===true?' <span class="badge hit">的中'+(b.pay?` ${b.pay.toLocaleString()}円`:"")+'</span>':b.hit===false?' <span class="badge miss">外れ</span>':""}</span><span class="ev num">${pct(b.p)}×${fx(b.odds)}倍＝<b>${fx(b.ev,2)}</b></span></div>`).join("")).join("")}</div>`};
+  if(tab==="main"){
+    body.innerHTML=`<div class="card"><table><tr><th></th><th class="l">馬</th><th>単勝</th><th>自前</th><th>市場</th><th>評価</th><th>3着内</th><th>人気</th>${r.result?"<th>着</th>":""}</tr>
+      ${r.horses.map(h=>`<tr class="${finCls(h)}"><td>${mk(h)}</td><td class="l"><b>${h.u}</b> ${esc(h.name)}<div class="sub">${esc(h.jockey)} ${esc(h.age)} ${h.kinryo??""}${h.surf?` <span class="chip">${esc(h.surf)}</span>`:""}</div></td>
+        <td class="num">${fx(h.odds)}</td><td class="num">${pct(h.own)}</td><td class="num">${pct(h.mk)}</td><td class="num"><b>${pct(h.win)}</b><br><span class="bar" style="width:${Math.min(60,h.win*120)}px"></span></td><td class="num">${pct(h.p3)}</td><td class="num">${h.pop??"-"}</td>${r.result?`<td class="num"><b>${h.fin??"<span class='sub'>6〜</span>"}</b></td>`:""}</tr>`).join("")}</table>
+      <div class="note">評価＝自前7：市場3。自前が市場より大きい馬が「見方が割れた馬」。</div></div>
+      <div class="card">${betList(r.hon,"本線（的中率重視・◎軸流し）")}${betList(r.myo,"妙味（期待値重視・参考）","過去検証では馬連・三連複の期待値買いは回収率未達。点数は目安。")}${!r.hon.length&&!r.myo.length?'<div class="sub">このレースの買い目は保存されていません（12/20 14:19以前の配信分）</div>':""}</div>`;
+  } else if(tab==="nn"){
+    body.innerHTML=r.nn?`<div class="card">（新モデルの表示）</div>`:`<div class="card"><b>新モデル（ニューラルネット・試験運用）</b><p class="sub">12/27（土）の配信から表示します。過去5走を直接読むモデルで、現行と同じ「自前7：市場3」で並走させ、印・本線・「市場より強気の馬」を出します。過去検証（2023年〜）では現行より精度・回収率とも少し良い結果でしたが、100%には届いていません。</p></div>`;
+  } else if(tab==="ana"){
+    const ana=r.horses.filter(h=>r.ana3.includes(h.u)); const tan=r.horses.find(h=>h.mark==="穴");
+    body.innerHTML=`<div class="card"><b>複穴（3着内に来る穴）</b><div class="note">6番人気以下で「3着までに来る確率」が高い順に3頭。複勝・ワイド・三連複の相手候補。過去検証では、この欄の上位（3着内率35%以上）は実際に約28%が3着内（穴馬全体の平均は約10%）。ただし回収率は約80%で、儲かる根拠ではありません。</div>
+      ${ana.map(h=>`<div class="anacard ${finCls(h)}"><div class="u">${h.u}</div><div><b>${esc(h.name)}</b><div class="sub">${h.pop}番人気・単勝${fx(h.odds)}倍・複勝${fx(h.plo)}倍〜${h.plo?` ｜ 複勝の期待値 ${fx(h.p3*h.plo,2)}`:""}${h.fin?` ｜ 結果 <b>${h.fin}着</b>`:""}</div></div><div class="p3">${pct(h.p3)}<small>3着内率</small></div></div>`).join("")||'<div class="sub">6番人気以下の馬がいません</div>'}
+      </div>
+      <div class="card"><b>単穴（勝ち切る穴）</b><div class="note">勝率10%未満・単勝10倍以上で、単勝の期待値が最も高い馬（期待値1.0以上のときだけ）。印の「単穴」。</div>${tan?`<div class="anacard ${finCls(tan)}"><div class="u">${tan.u}</div><div><b>${esc(tan.name)}</b><div class="sub">${tan.pop}番人気・単勝${fx(tan.odds)}倍${tan.fin?` ｜ 結果 <b>${tan.fin}着</b>`:""}</div></div><div class="p3">${pct(tan.win)}<small>勝率</small></div></div>`:'<div class="sub">該当なし（期待値1.0以上の馬なし）</div>'}</div>`;
+  } else if(tab==="tr"){
+    body.innerHTML=`<div class="card"><b>調教（参考表示・予想には未使用）</b><div class="note">各週で一番速かった時計（＝追い切り）を直近3週分。4F＝最後の4ハロン(800m)の秒数、1F＝ラスト1ハロン。「自己比」は本馬のこれまでの追い切り時計（同じ種別）の平均との差で、マイナス＝いつもより速い。坂路とウッドは時計の基準が違うので、馬同士を比べるときは同じ種別で。データは水曜までの分。</div>
+      <table><tr><th></th><th class="l">馬</th><th class="l">いつ</th><th class="l">種別</th><th>4F</th><th>3F</th><th>1F</th><th>自己比</th></tr>
+      ${r.horses.map(h=>h.training.length?h.training.map((t,i)=>`<tr>${i===0?`<td rowspan="${h.training.length}">${mk(h)}</td><td class="l" rowspan="${h.training.length}"><b>${h.u}</b> ${esc(h.name)}</td>`:""}<td class="l">${esc(t.label)}<div class="sub">${t.date}</div></td><td class="l">${esc(t.kind)}</td><td class="num">${fx(t.f4)}</td><td class="num">${fx(t.f3)}</td><td class="num">${fx(t.f1)}</td><td class="num ${t.vs_avg==null?"":t.vs_avg<=-0.5?"tr-good":t.vs_avg>=0.5?"tr-bad":""}">${t.vs_avg==null?"-":(t.vs_avg>0?"+":"")+fx(t.vs_avg)}</td></tr>`).join(""):`<tr><td>${mk(h)}</td><td class="l"><b>${h.u}</b> ${esc(h.name)}</td><td class="l sub" colspan="6">調教データなし</td></tr>`).join("")}</table></div>`;
+  } else {
+    body.innerHTML=r.result?`<div class="card"><div class="res">${r.result.top3.map(t=>`<div class="pl"><span class="sub">${t.fin}着</span> <b>${t.u}</b> ${esc(t.name)}</div>`).join("")}</div>
+      <table class="pay" style="margin-top:10px">${Object.entries(r.result.pay).map(([k,v])=>`<tr><th class="l">${esc(k)}</th><td>${Object.entries(v).map(([c,y])=>`${esc(c)} <b>${Number(y).toLocaleString()}円</b>`).join("　")}</td></tr>`).join("")}</table>
+      <div class="note" style="margin-top:8px">印の結果：${r.horses.filter(h=>h.mark).map(h=>`${h.mark==="穴"?"単穴":h.mark}${h.u} ${h.fin?h.fin+"着":"6着以下"}`).join("　")}　｜　複穴：${r.horses.filter(h=>r.ana3.includes(h.u)).map(h=>`${h.u} ${h.fin?h.fin+"着":"6着以下"}`).join("　")}</div></div>`:`<div class="card sub">結果はまだ確定していません</div>`;
+  }
+}
+function renderRecord(){
+  const rec=IDX.record||DAY.record; if(!rec){$("#rec-kpis").innerHTML='<div class="kpi">まだ成績がありません</div>';return}
+  const find=k=>rec.total.find(x=>x.k===k)||{n:0,hit:0,roi:0}; const kp=(l,x)=>`<div class="kpi"><b class="${x.roi>=100?"roi-ok":"roi-ng"}">${x.roi.toFixed(0)}%</b><span>${l}（${x.n}点・的中${x.hit}）</span></div>`;
+  $("#rec-kpis").innerHTML=kp("◎単勝",find("◎単勝"))+kp("◎複勝",find("◎複勝"))+kp("本線ワイド",find("本線_ワイド"))+kp("本線三連複",find("本線_三連複"))+kp("穴 単勝",find("穴単勝"))+kp("穴 複勝",find("穴複勝"));
+  $("#rec-table").innerHTML=`<tr><th class="l">買い方</th><th>点数</th><th>的中</th><th>的中率</th><th>回収率</th></tr>`+rec.total.map(x=>`<tr><td class="l">${esc(x.k)}</td><td class="num">${x.n}</td><td class="num">${x.hit}</td><td class="num">${x.n?(x.hit/x.n*100).toFixed(0):0}%</td><td class="num ${x.roi>=100?"roi-ok":"roi-ng"}"><b>${x.roi.toFixed(0)}%</b></td></tr>`).join("");
+  $("#rec-days").innerHTML=`<tr><th class="l">日付</th><th>点数</th><th>回収率</th></tr>`+rec.by_day.map(d=>`<tr><td class="l">${d.day.slice(0,4)}/${d.day.slice(4,6)}/${d.day.slice(6)}</td><td class="num">${d.n}</td><td class="num ${d.roi>=100?"roi-ok":"roi-ng"}"><b>${d.roi.toFixed(0)}%</b></td></tr>`).join("");
+}
+load().catch(e=>{$("#day-title").textContent="データを読み込めませんでした";console.error(e)});
+</script>
+</body>
+</html>
