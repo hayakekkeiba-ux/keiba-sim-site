@@ -89,7 +89,7 @@ def build(day, pred_dir=None, race=None, results=None, training=None, bets=None,
         nn = p.get("nn")
         nnd = None
         if nn:
-            nnd = {"marks": nn.get("marks", {}), "picks": nn.get("picks", []),
+            nnd = {"marks": nn.get("marks", {}), "picks": nn.get("picks", []), "backfill": bool(nn.get("backfill", False)),
                    "horses": [{"u": int(x["umaban"]), "own": x["自前勝率"], "win": x["勝率"], "p3": x["3着内率"]} for x in nn.get("horses", [])]}
         hon = [x for x in p["picks"] if x["区分"] == "本線"]; myo = [x for x in p["picks"] if x["区分"] != "本線"]
         def bet(x):
