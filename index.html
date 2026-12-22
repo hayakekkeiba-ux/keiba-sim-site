@@ -33,7 +33,7 @@ nav{margin-left:auto;display:flex;gap:4px}nav a{padding:6px 10px;border-radius:8
     <a href="#home" class="brand">KEIBA SIM<small>確率シミュレーション予想（試作）</small></a>
     <nav><a href="#home" data-nav="home">予想</a><a href="#record" data-nav="record">成績</a><a href="#about" data-nav="about">仕組み</a></nav>
   </div>
-  <div class="banner"><div class="hd">試作版：12/20（日）の実際の配信データで表示しています。回収率は検証どおり100%未満です。馬券は自己責任で、20歳になってから。</div></div>
+  <div class="banner"><div class="hd">発走15分前のオッズで全レースを予想し、確定後に結果と成績を自動で反映します。馬券は自己責任で、20歳になってから。</div></div>
 </header>
 
 <main class="wrap">
@@ -56,7 +56,7 @@ nav{margin-left:auto;display:flex;gap:4px}nav a{padding:6px 10px;border-radius:8
   <div class="daybar"><h1 id="day-title">読み込み中…</h1><span class="sub" id="day-sub"></span></div>
   <div class="modes">
     <div class="mode a"><b>現行モデル</b><span>勝率重視・◎○▲△</span></div>
-    <div class="mode b"><b>新モデル（NN）</b><span>試験運用・並走</span></div>
+    <div class="mode b"><b>新モデル（NN）</b><span>過去5走を直接読む・並走中</span></div>
     <div class="mode c"><b>単穴・複穴</b><span>勝ち切る穴／3着内に来る穴</span></div>
   </div>
   <div class="venues" id="venues"></div>
@@ -92,7 +92,7 @@ tr.fin1 td{background:rgba(201,162,39,.12)}tr.fin2 td{background:rgba(107,114,12
 </style>
 <section id="view-record" class="hidden">
   <h2>成績</h2>
-  <p class="note">毎日17:30に確定結果と照合して自動集計します。1点100円で買ったときの回収率。100%が損得なし。過去の検証では、どの買い方も長期では100%未満でした。良く見えた日が続いても偶然の範囲です。</p>
+  <p class="note">毎日17:30に確定結果と照合して自動集計します。1点100円で買ったときの回収率で、100%が損得なし。日数が少ないうちは上下に大きくぶれます。</p>
   <div class="kpis" id="rec-kpis"></div>
   <div class="card"><h3 style="margin:0 0 6px;font-size:15px">買い方ごと（累計）</h3><table id="rec-table"></table></div>
   <div class="card"><h3 style="margin:0 0 6px;font-size:15px">日ごと（本線＋◎）</h3><table id="rec-days"></table></div>
@@ -161,10 +161,21 @@ function renderRace(key){
       <div class="note">評価＝自前7：市場3。自前が市場より大きい馬が「見方が割れた馬」。</div></div>
       <div class="card">${betList(r.hon,"本線（的中率重視・◎軸流し）")}${betList(r.myo,"妙味（期待値重視・参考）","過去検証では馬連・三連複の期待値買いは回収率未達。点数は目安。")}${!r.hon.length&&!r.myo.length?'<div class="sub">このレースの買い目は保存されていません（12/20 14:19以前の配信分）</div>':""}</div>`;
   } else if(tab==="nn"){
-    body.innerHTML=r.nn?`<div class="card">（新モデルの表示）</div>`:`<div class="card"><b>新モデル（ニューラルネット・試験運用）</b><p class="sub">12/27（土）の配信から表示します。過去5走を直接読むモデルで、現行と同じ「自前7：市場3」で並走させ、印・本線・「市場より強気の馬」を出します。過去検証（2023年〜）では現行より精度・回収率とも少し良い結果でしたが、100%には届いていません。</p></div>`;
+    if(!r.nn){ body.innerHTML=`<div class="card"><b>新モデル（ニューラルネット・試験運用）</b><p class="sub">このレースは新モデルの結果が保存されていません。12/27（土）の配信から表示します。</p></div>`; }
+    else {
+      const nh=Object.fromEntries(r.nn.horses.map(x=>[x.u,x])); const rows=r.horses.map(h=>({...h,n:nh[h.u]})).filter(h=>h.n).sort((a,b)=>b.n.win-a.n.win);
+      const nmk=u=>r.nn.marks[String(u)]||""; const strong=rows.filter(h=>h.n.own/h.mk>=1.5).sort((a,b)=>(b.n.own/b.mk)-(a.n.own/a.mk)).slice(0,5);
+      const nbets=(r.nn.picks||[]).map(x=>({type:x.券種,combo:x.組,p:x.確率,odds:x.オッズ,ev:x.期待値,hit:null,pay:null}));
+      body.innerHTML=`<div class="card"><b>新モデル（ニューラルネット・試験運用）</b><div class="note">過去5走を直接読むニューラルネット。現行と同じ「自前7：市場3」で評価し、並走して成績を比べています。${r.nn.backfill?'このレースの数字は後日、当時の15分前オッズで計算したものです。':''}</div>
+        <table><tr><th></th><th class="l">馬</th><th>単勝</th><th>NN自前</th><th>市場</th><th>NN評価</th><th>3着内</th><th>人気</th>${r.result?"<th>着</th>":""}</tr>
+        ${rows.map(h=>`<tr class="${finCls(h)}"><td>${nmk(h.u)?`<span class="mark ${nmk(h.u)==="◎"?"hon":nmk(h.u)==="穴"?"ana":""}">${nmk(h.u)==="穴"?"穴":nmk(h.u)}</span>`:""}</td><td class="l"><b>${h.u}</b> ${esc(h.name)}</td><td class="num">${fx(h.odds)}</td><td class="num">${pct(h.n.own)}</td><td class="num">${pct(h.mk)}</td><td class="num"><b>${pct(h.n.win)}</b><br><span class="bar" style="width:${Math.min(60,h.n.win*120)}px;background:var(--green)"></span></td><td class="num">${pct(h.n.p3)}</td><td class="num">${h.pop??"-"}</td>${r.result?`<td class="num"><b>${h.fin??"<span class='sub'>6〜</span>"}</b></td>`:""}</tr>`).join("")}</table></div>
+        <div class="card"><b>市場より強気</b><div class="note">新モデルの自前勝率がオッズから見た確率の1.5倍以上ある馬。「自前と市場の見方が割れた馬」です。</div>
+        ${strong.length?strong.map(h=>`<div class="anacard ${finCls(h)}"><div class="u">${h.u}</div><div><b>${esc(h.name)}</b><div class="sub">${h.pop}番人気・単勝${fx(h.odds)}倍${h.fin?` ｜ 結果 <b>${h.fin}着</b>`:""}</div></div><div class="p3">×${fx(h.n.own/h.mk,1)}<small>自前÷市場</small></div></div>`).join(""):'<div class="sub">該当なし</div>'}</div>
+        <div class="card">${betList(nbets,"本線（◎軸流し）")||'<div class="sub">買い目なし</div>'}</div>`;
+    }
   } else if(tab==="ana"){
     const ana=r.horses.filter(h=>r.ana3.includes(h.u)); const tan=r.horses.find(h=>h.mark==="穴");
-    body.innerHTML=`<div class="card"><b>複穴（3着内に来る穴）</b><div class="note">6番人気以下で「3着までに来る確率」が高い順に3頭。複勝・ワイド・三連複の相手候補。過去検証では、この欄の上位（3着内率35%以上）は実際に約28%が3着内（穴馬全体の平均は約10%）。ただし回収率は約80%で、儲かる根拠ではありません。</div>
+    body.innerHTML=`<div class="card"><b>複穴（3着内に来る穴）</b><div class="note">6番人気以下で「3着までに来る確率」が高い順に3頭。複勝・ワイド・三連複の相手候補。過去検証では、この欄の上位（3着内率35%以上）は実際に約28%が3着内（6番人気以下の馬全体では約10%）。</div>
       ${ana.map(h=>`<div class="anacard ${finCls(h)}"><div class="u">${h.u}</div><div><b>${esc(h.name)}</b><div class="sub">${h.pop}番人気・単勝${fx(h.odds)}倍・複勝${fx(h.plo)}倍〜${h.plo?` ｜ 複勝の期待値 ${fx(h.p3*h.plo,2)}`:""}${h.fin?` ｜ 結果 <b>${h.fin}着</b>`:""}</div></div><div class="p3">${pct(h.p3)}<small>3着内率</small></div></div>`).join("")||'<div class="sub">6番人気以下の馬がいません</div>'}
       </div>
       <div class="card"><b>単穴（勝ち切る穴）</b><div class="note">勝率10%未満・単勝10倍以上で、単勝の期待値が最も高い馬（期待値1.0以上のときだけ）。印の「単穴」。</div>${tan?`<div class="anacard ${finCls(tan)}"><div class="u">${tan.u}</div><div><b>${esc(tan.name)}</b><div class="sub">${tan.pop}番人気・単勝${fx(tan.odds)}倍${tan.fin?` ｜ 結果 <b>${tan.fin}着</b>`:""}</div></div><div class="p3">${pct(tan.win)}<small>勝率</small></div></div>`:'<div class="sub">該当なし（期待値1.0以上の馬なし）</div>'}</div>`;
