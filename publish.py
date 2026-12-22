@@ -19,9 +19,10 @@ def main():
         git("init", "-b", "main"); git("remote", "add", "origin", REMOTE)
         (SITE / ".gitignore").write_text("__pycache__/\n*.pyc\n", encoding="utf-8")
     git("add", "-A")
-    if git("diff", "--cached", "--quiet", check=False).returncode == 0:
-        print("publish: 変更なし"); return 0
-    git("commit", "-m", f"update {dt.datetime.now():%Y-%m-%d %H:%M}")
+    if git("diff", "--cached", "--quiet", check=False).returncode != 0:
+        git("commit", "-m", f"update {dt.datetime.now():%Y-%m-%d %H:%M}")
+    else:
+        print("publish: 新しい変更なし（未送信分があれば送る）")
     r = git("push", "-u", "origin", "main", check=False)
     if r.returncode != 0:
         print("publish: push 失敗:", r.stderr.strip()[:300]); return 1
