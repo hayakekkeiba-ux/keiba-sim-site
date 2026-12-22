@@ -1,139 +1,206 @@
-"""サイト用データを作る。
-入力: predictions/live/YYYY/YYYYMMDD_*.json（配信時に保存した予想）, live/YYYYMMDD/race.txt（出馬表 RA/SE）,
-      live/YYYYMMDD/results/*.txt（確定 SE/HR, あれば）, data/training.parquet（調教, あれば）, data/live_bets.csv（成績台帳）
+"""サイト用データを作る（v2: 出馬表ベース。予想が無い日でも出馬表・調教・過去走を出す）。
+入力: live/YYYYMMDD/race.txt（RA/SE 出馬表, 必須）, predictions/live/YYYY/YYYYMMDD_*.json（配信時に保存した予想, あれば）,
+      live/YYYYMMDD/results/*.txt（確定 SE/HR, あれば）, live/YYYYMMDD/odds/*（15分前オッズ, あれば）,
+      data/training.parquet（調教）, 過去走DB（db.load_runs: 各馬の過去5走）, data/live_bets.csv（成績台帳）
 出力: site/data/YYYYMMDD.json, site/data/index.json（日付一覧と累計成績）
-使い方: python site/build_data.py YYYYMMDD [--pred-dir DIR --race FILE --results FILE --training FILE --bets FILE]
+使い方: python site/build_data.py YYYYMMDD   /  from build_data import build; build(day)
 """
-import sys, json, glob, argparse, datetime as dt
+import sys, json, argparse, datetime as dt
 from pathlib import Path
 import numpy as np, pandas as pd
 ROOT = Path(__file__).resolve().parents[1]; sys.path.insert(0, str(ROOT / "src"))
 import jvdata, combo_bets
 
-_TR_CACHE = {}
+_CACHE = {}
+WD = "月火水木金土日"
+SEX = {"1": "牡", "2": "牝", "3": "セ"}
+TOZAI = {"1": "美浦", "2": "栗東", "3": "地方", "4": "外国"}
+KIND = {"W": "ウッド", "S": "坂路", "P": "ポリ", "D": "ダート", "T": "芝", "坂路": "坂路"}
+
+
+def _runs():
+    if "runs" not in _CACHE:
+        try:
+            from db import load_runs
+            r = load_runs()
+            keep = ["kettou", "dt", "ba", "rname", "cl", "td", "dist", "baba", "fin", "n", "ninki", "odds", "jockey", "kinryo_n", "t", "agari", "c1", "c2", "c3", "c4", "sa", "bataiju"]
+            r = r[[c for c in keep if c in r.columns]].copy(); r["kettou"] = r.kettou.astype(str)
+            r = r.sort_values("dt"); _CACHE["runs"] = {k: g for k, g in r.groupby("kettou")}
+        except Exception as e:
+            print("runs load error:", e); _CACHE["runs"] = None
+    return _CACHE["runs"]
+
+
+def _training(path):
+    if str(path) not in _CACHE:
+        _CACHE[str(path)] = pd.read_parquet(path, columns=["tdate", "ttime", "kettou", "f4", "f3", "f1", "kind"]) if Path(path).exists() else None
+    return _CACHE[str(path)]
+
+
+def _num(x, d=1):
+    try:
+        if x is None or (isinstance(x, float) and np.isnan(x)): return None
+        return round(float(x), d)
+    except Exception: return None
+
+
+def _time(t):
+    if t is None or t != t: return None
+    t = float(t); return f"{int(t // 60)}:{t % 60:04.1f}"
+
+
+def history_of(runs, kettou, day, n=5):
+    if runs is None or not kettou: return []
+    g = runs.get(kettou)
+    if g is None: return []
+    g = g[g.dt < pd.Timestamp(day)].tail(n)
+    out = []
+    for r in g.iloc[::-1].itertuples():
+        pas = "-".join(str(int(x)) for x in (r.c1, r.c2, r.c3, r.c4) if x == x)
+        out.append({"date": r.dt.strftime("%y.%m.%d"), "ba": r.ba, "rname": str(r.rname)[:12], "cl": r.cl, "course": f"{r.td}{int(r.dist)}", "baba": r.baba,
+                    "fin": int(r.fin) if r.fin == r.fin else None, "n": int(r.n) if r.n == r.n else None, "pop": int(r.ninki) if r.ninki == r.ninki else None,
+                    "odds": _num(r.odds), "jockey": r.jockey, "kin": _num(r.kinryo_n), "time": _time(r.t), "agari": _num(r.agari), "pass": pas,
+                    "sa": _num(r.sa), "bw": int(r.bataiju) if r.bataiju == r.bataiju else None})
+    return out
+
+
+def training_of(tr, kettou, day):
+    """tr: {kettou: DataFrame}（build 内で当日の馬だけに絞った辞書）"""
+    if tr is None or not kettou or kettou not in tr: return []
+    t = tr[kettou]; t = t[(t.tdate < pd.Timestamp(day)) & t.f4.notna()]
+    if t.empty: return []
+    t = t.copy(); t["wk"] = t.tdate.dt.to_period("W-SAT"); last_wk = pd.Timestamp(day).to_period("W-SAT") - 1
+    wb = t.sort_values("f4").groupby(["kind", "wk"]).head(1).sort_values(["wk"])
+    wb["prev_avg"] = wb.groupby("kind").f4.transform(lambda s: s.shift(1).expanding().mean()); wb["prev_n"] = wb.groupby("kind").cumcount()
+    rec = wb[wb.wk >= last_wk - 3].sort_values("tdate").groupby("wk").tail(1).sort_values("wk", ascending=False)
+    rows = []
+    for r in rec.itertuples():
+        lab = "最終追い切り" if r.wk == last_wk else f"{int((last_wk - r.wk).n)}週前"
+        d = {"date": r.tdate.strftime("%m/%d"), "label": lab, "kind": KIND.get(r.kind, r.kind), "f4": _num(r.f4), "f3": _num(r.f3), "f1": _num(r.f1)}
+        if r.prev_avg == r.prev_avg and r.prev_n >= 2: d["vs_avg"] = round(float(r.f4 - r.prev_avg), 1)
+        rows.append(d)
+    return rows[:3]
+
+
+def last_odds(day, key):
+    """live/YYYYMMDD/odds の最新 O1 → {umaban: (単勝, 人気, 複勝下限, 複勝上限)}, 時刻"""
+    d = ROOT / "live" / day / "odds"
+    if not d.exists(): return {}, ""
+    fs = sorted(d.glob(f"{key}_*.txt"))
+    if not fs: return {}, ""
+    try:
+        snap, ts = jvdata.parse_o1(fs[-1]); return snap, (f"{ts[4:6]}:{ts[6:8]}" if ts else "")
+    except Exception: return {}, ""
+
 
 def build(day, pred_dir=None, race=None, results=None, training=None, bets=None, out=None):
     pred_dir = Path(pred_dir) if pred_dir else ROOT / "predictions" / "live" / day[:4]
     race_txt = Path(race) if race else ROOT / "live" / day / "race.txt"
-    res_files = [Path(results)] if results else sorted((ROOT / "live" / day / "results").glob("*.txt")) if (ROOT / "live" / day / "results").exists() else []
+    res_files = [Path(results)] if results else (sorted((ROOT / "live" / day / "results").glob("*.txt")) if (ROOT / "live" / day / "results").exists() else [])
     training = Path(training) if training else ROOT / "data" / "training.parquet"
     bets_csv = Path(bets) if bets else ROOT / "data" / "live_bets.csv"
     out = Path(out) if out else ROOT / "site" / "data"; out.mkdir(parents=True, exist_ok=True)
+    if not race_txt.exists(): raise FileNotFoundError(race_txt)
+
     ra = jvdata.parse_ra(race_txt); se = jvdata.parse_se(race_txt)
-    ra_by_key = {r.key: r for r in ra.itertuples()}
-    # 確定結果・払戻
-    fin = {}; pay = {}
+    ra = ra[(ra.ymd == day) & (ra.td != "障") & (ra.dist > 0)]
+    # 東西（SE 84 バイト目）
+    tozai = {}
+    for b in jvdata._b(race_txt):
+        if b.startswith(b"SE"): tozai[(b[11:27].decode(), int(b[28:30].decode() or 0))] = TOZAI.get(b[84:85].decode(), "")
+    fin, pay, bwr = {}, {}, {}
     for f in res_files:
         try:
             s = jvdata.parse_se(f)
-            for r in s[s.fin.notna()].itertuples(): fin[(r.key, int(r.umaban))] = (int(r.fin), r.odds_fin, r.ninki_fin)
+            for r in s[s.fin.notna()].itertuples(): fin[(r.key, int(r.umaban))] = int(r.fin)
+            for r in s[s.bataiju.notna()].itertuples(): bwr[(r.key, int(r.umaban))] = int(r.bataiju)
             pay.update(jvdata.parse_hr(f))
         except Exception as e: print("results parse error", f, e)
-    # 調教: 直近2週の「週ごとの一番速い時計」（＝追い切り本番）を出し、本馬の過去の週ベスト平均（同じ種別）と比べる
-    tr_by_k = {}
-    if training.exists():
-        if str(training) not in _TR_CACHE: _TR_CACHE[str(training)] = pd.read_parquet(training, columns=["tdate", "ttime", "kettou", "f4", "f3", "f1", "kind"])
-        t = _TR_CACHE[str(training)]; t = t[(t.tdate < pd.Timestamp(day)) & t.f4.notna()].copy()
-        t["wk"] = t.tdate.dt.to_period("W-SAT")                                  # 日曜〜土曜で1週
-        wb = t.sort_values("f4").groupby(["kettou", "kind", "wk"]).head(1)        # 週ベスト（kind 別）
-        wb = wb.sort_values(["kettou", "wk"])
-        wb["prev_avg"] = wb.groupby(["kettou", "kind"]).f4.transform(lambda s: s.shift(1).expanding().mean())
-        wb["prev_n"] = wb.groupby(["kettou", "kind"]).cumcount()
-        last_wk = pd.Timestamp(day).to_period("W-SAT") - 1
-        recent = wb[wb.wk >= last_wk - 3].sort_values("tdate").groupby(["kettou", "wk"]).tail(1)   # 同じ週に坂路とウッド両方なら新しい方
-        recent = recent.sort_values(["kettou", "wk"], ascending=[True, False])
-        tr_by_k = {k: g for k, g in recent.groupby("kettou")}
-    KIND = {"W": "ウッド", "S": "坂路", "P": "ポリ", "D": "ダート", "T": "芝"}
-    def training_of(kettou):
-        g = tr_by_k.get(kettou)
-        if g is None or len(g) == 0: return []
-        rows = []
-        for r in g.itertuples():
-            lab = "最終追い切り" if r.wk == last_wk else f"{int((last_wk - r.wk).n)}週前"
-            d = {"date": r.tdate.strftime("%m/%d"), "label": lab, "kind": KIND.get(r.kind, r.kind), "f4": round(float(r.f4), 1),
-                 "f3": None if pd.isna(r.f3) else round(float(r.f3), 1), "f1": None if pd.isna(r.f1) else round(float(r.f1), 1)}
-            if not pd.isna(r.prev_avg) and r.prev_n >= 2: d["vs_avg"] = round(float(r.f4 - r.prev_avg), 1)   # マイナス = いつもの追い切りより速い
-            rows.append(d)
-        return rows[:3]
+    preds = {}
+    for f in sorted(pred_dir.glob(f"{day}_*.json")):
+        p = json.loads(f.read_text(encoding="utf-8")); preds[p["key"]] = p
+    runs = _runs(); tr_all = _training(training)
+    ks = set(se.kettou.astype(str)); tr = ({k: g for k, g in tr_all[tr_all.kettou.isin(ks)].groupby("kettou")} if tr_all is not None else None)
 
     races = []
-    for f in sorted(pred_dir.glob(f"{day}_*.json")):
-        p = json.loads(f.read_text(encoding="utf-8")); key = p["key"]; r = ra_by_key.get(key)
-        if "marks" not in p:                                   # 12/20 14:19 より前の保存形式（印・買い目なし）→ 印だけ再計算、買い目は空
+    for r in ra.itertuples():
+        key = r.key; s = se[se.key == key].sort_values("umaban"); p = preds.get(key)
+        if p is not None and "marks" not in p:
             try: p["marks"] = {str(k): v for k, v in combo_bets.marks(pd.DataFrame(p["horses"])).items()}
-            except Exception as e: print("marks error", key, e); p["marks"] = {}
+            except Exception: p["marks"] = {}
             p.setdefault("picks", [])
-        sek = se[se.key == key].set_index("umaban")
+        ph = {int(h["umaban"]): h for h in p["horses"]} if p else {}
+        snap, otime = last_odds(day, key)
         H = []
-        for h in p["horses"]:
-            u = int(h["umaban"]); k = sek.kettou.get(u, "") if u in sek.index else ""
-            d = {"u": u, "name": h["name"], "win": h["勝率"], "p3": h["3着内率"], "own": h["自前勝率"], "mk": h["市場勝率"],
-                 "odds": h["単勝オッズ"], "plo": h.get("複勝下限"), "pop": int(h["人気"]) if h.get("人気") == h.get("人気") else None,
-                 "flow": h.get("売れ行き"), "ev": h.get("期待値"), "mark": p["marks"].get(str(u), ""), "surf": h.get("替わり", ""),
-                 "jockey": sek.jockey.get(u, "") if u in sek.index else "", "age": f"{ {'1':'牡','2':'牝','3':'セ'}.get(str(sek.sex.get(u,'')), '') }{sek.age.get(u,'')}" if u in sek.index else "",
-                 "kinryo": sek.kinryo_n.get(u) if u in sek.index else None, "bataiju": sek.bataiju.get(u) if u in sek.index else None,
-                 "training": training_of(k)}
-            for kk in ("kinryo", "bataiju"):
-                if d[kk] is not None and d[kk] != d[kk]: d[kk] = None
-            fr = fin.get((key, u))
-            if fr: d["fin"], d["odds_fin"], d["pop_fin"] = fr[0], (None if pd.isna(fr[1]) else fr[1]), (None if pd.isna(fr[2]) else int(fr[2]))
+        for x in s.itertuples():
+            u = int(x.umaban); h = ph.get(u, {})
+            o = snap.get(u, (np.nan, None, np.nan, np.nan))
+            d = {"u": u, "waku": int(x.waku), "name": x.name, "sexage": f"{SEX.get(str(x.sex), '')}{x.age}", "kinryo": _num(x.kinryo_n), "jockey": x.jockey,
+                 "trainer": x.trainer, "shozoku": tozai.get((key, u), ""), "bw": (int(x.bataiju) if x.bataiju == x.bataiju else bwr.get((key, u))), "blinker": bool(x.blinker),
+                 "scratched": x.abnormal not in ("0", ""),
+                 "odds": _num(h.get("単勝オッズ")) if h else _num(o[0]), "pop": (int(h["人気"]) if h and h.get("人気") == h.get("人気") else (o[1] if o[1] else None)),
+                 "plo": _num(h.get("複勝下限")) if h else _num(o[2]),
+                 "training": training_of(tr, x.kettou, day), "hist": history_of(runs, str(x.kettou), day)}
+            if h:
+                d.update({"win": h["勝率"], "p3": h["3着内率"], "own": h["自前勝率"], "mk": h["市場勝率"], "ev": h.get("期待値"), "mark": p["marks"].get(str(u), ""),
+                          "surf": h.get("替わり", ""), "flow": h.get("売れ行き")})
+            if (key, u) in fin: d["fin"] = fin[(key, u)]
             H.append(d)
-        H.sort(key=lambda x: -x["win"])
-        # 穴馬コーナー: 6番人気以下で3着内率が高い順に3頭
-        if p.get("fukuana"):
-            byu = {h["u"]: h for h in H}; ana = [byu[u] for u in p["fukuana"] if u in byu]
-        else:
-            ana = sorted([h for h in H if h["pop"] and h["pop"] >= 6], key=lambda x: -x["p3"])[:3]
-        for x in ana: x["ana3"] = True
-        # NN（並走モデル）があれば
-        nn = p.get("nn")
-        nnd = None
-        if nn:
-            nnd = {"marks": nn.get("marks", {}), "picks": nn.get("picks", []), "backfill": bool(nn.get("backfill", False)),
-                   "horses": [{"u": int(x["umaban"]), "own": x["自前勝率"], "win": x["勝率"], "p3": x["3着内率"]} for x in nn.get("horses", [])]}
-        hon = [x for x in p["picks"] if x["区分"] == "本線"]; myo = [x for x in p["picks"] if x["区分"] != "本線"]
+        H.sort(key=lambda z: (-(z.get("win") or 0), z["u"]))
+        # 複穴
+        if p and p.get("fukuana"): ana3 = [int(u) for u in p["fukuana"]]
+        elif p: ana3 = [z["u"] for z in sorted([z for z in H if z.get("pop") and z["pop"] >= 6 and "p3" in z], key=lambda z: -z["p3"])[:3]]
+        else: ana3 = []
+        nn = p.get("nn") if p else None
+        nnd = {"marks": nn.get("marks", {}), "picks": nn.get("picks", []), "backfill": bool(nn.get("backfill", False)),
+               "horses": [{"u": int(z["umaban"]), "own": z["自前勝率"], "win": z["勝率"], "p3": z["3着内率"]} for z in nn.get("horses", [])]} if nn else None
         def bet(x):
-            hit = None
+            hit = None; payv = None
             if fin:
-                f3 = {u for (kk, u), v in fin.items() if kk == key and v[0] <= 3}; f1 = [u for (kk, u), v in fin.items() if kk == key and v[0] == 1]
-                f2 = {u for (kk, u), v in fin.items() if kk == key and v[0] <= 2}; g = set(x["組"])
-                hit = {"単勝": g <= set(f1), "複勝": g <= f3, "ワイド": g <= f3, "馬連": g == f2, "三連複": g == f3}.get(x["券種"])
-                pp = pay.get(key, {}).get(x["券種"], {}); payv = None
-                if hit:
-                    kk2 = tuple(sorted(g)) if len(g) > 1 else list(g)[0]
-                    payv = pp.get(kk2) if isinstance(pp, dict) else None
-            return {"type": x["券種"], "combo": x["組"], "p": x["確率"], "odds": x["オッズ"], "ev": x["期待値"], "hit": hit, "pay": payv if fin else None}
+                f3 = {u for (kk, u), v in fin.items() if kk == key and v <= 3}; f1 = {u for (kk, u), v in fin.items() if kk == key and v == 1}
+                f2 = {u for (kk, u), v in fin.items() if kk == key and v <= 2}; g = set(x["組"])
+                hit = {"単勝": g <= f1, "複勝": g <= f3, "ワイド": g <= f3, "馬連": g == f2, "三連複": g == f3}.get(x["券種"])
+                pp = pay.get(key, {}).get(x["券種"], {})
+                if hit: payv = pp.get(tuple(sorted(g)) if len(g) > 1 else list(g)[0])
+            return {"type": x["券種"], "combo": x["組"], "p": x["確率"], "odds": x["オッズ"], "ev": x["期待値"], "hit": hit, "pay": payv}
+        hon = [bet(x) for x in (p or {}).get("picks", []) if x["区分"] == "本線"]; myo = [bet(x) for x in (p or {}).get("picks", []) if x["区分"] != "本線"]
         result = None
-        if any("fin" in h for h in H):
-            top = sorted([h for h in H if "fin" in h], key=lambda h: h["fin"])[:3]
-            result = {"top3": [{"u": h["u"], "name": h["name"], "fin": h["fin"], "pop": h.get("pop_fin")} for h in top],
+        if any("fin" in z for z in H):
+            top = sorted([z for z in H if "fin" in z], key=lambda z: z["fin"])[:3]
+            result = {"top3": [{"u": z["u"], "name": z["name"], "fin": z["fin"], "pop": z.get("pop")} for z in top],
                       "pay": {k: {("-".join(map(str, c)) if isinstance(c, tuple) else str(c)): v for c, v in d.items()} for k, d in pay.get(key, {}).items()}}
-        rn = (r.rname if r is not None else "") or p["race_id"].split("_")[3]
-        races.append({"id": p["race_id"], "key": key, "venue": p["race_id"].split("_")[1], "R": int(p["race_id"].split("_")[2]), "name": rn,
-                      "cl": r.cl if r is not None else "", "td": r.td if r is not None else "", "dist": int(r.dist) if r is not None else None,
-                      "start": f"{r.start[:2]}:{r.start[2:]}" if r is not None else "", "n": len(H),
-                      "odds_time": f"{p['odds_time'][4:6]}:{p['odds_time'][6:8]}" if p.get("odds_time") else "", "asof": p.get("asof", ""),
-                      "marks": p["marks"], "horses": H, "hon": [bet(x) for x in hon], "myo": [bet(x) for x in myo], "nn": nnd, "result": result,
-                      "ana3": [x["u"] for x in ana]})
-    races.sort(key=lambda r: (r["start"], r["venue"]))
+        rn = r.rname or {"新": "新馬", "未": "未勝利", "1勝": "1勝クラス", "2勝": "2勝クラス", "3勝": "3勝クラス", "OP": "オープン"}.get(r.cl, "")
+        baba = (r.baba_turf if r.td == "芝" else r.baba_dirt) or ""
+        races.append({"id": p["race_id"] if p else f"{day}_{r.ba}_{r.R:02d}_{rn}", "key": key, "venue": r.ba, "R": int(r.R), "name": rn, "cl": r.cl or "", "td": r.td,
+                      "dist": int(r.dist), "start": f"{r.start[:2]}:{r.start[2:]}" if str(r.start).isdigit() else "", "n": int(sum(1 for z in H if not z["scratched"])),
+                      "baba": baba, "odds_time": (f"{p['odds_time'][4:6]}:{p['odds_time'][6:8]}" if p and p.get("odds_time") else otime), "pred": p is not None,
+                      "marks": p["marks"] if p else {}, "horses": H, "hon": hon, "myo": myo, "nn": nnd, "result": result, "ana3": ana3})
+    races.sort(key=lambda z: (z["start"], z["venue"]))
 
-    # 成績（台帳から）
     record = None
     if bets_csv.exists():
         B = pd.read_csv(bets_csv); B["day"] = B.day.astype(str)
         def agg(d):
             g = d.groupby("区分").agg(n=("的中", "size"), hit=("的中", "sum"), pay=("払戻", "sum")).reset_index()
-            g["roi"] = (g.pay / (g.n * 100) * 100).round(0); return [{"k": r.区分, "n": int(r.n), "hit": int(r.hit), "roi": float(r.roi)} for r in g.itertuples()]
+            g["roi"] = (g.pay / (g.n * 100) * 100).round(0); return [{"k": x.区分, "n": int(x.n), "hit": int(x.hit), "roi": float(x.roi)} for x in g.itertuples()]
         core = B[~B.区分.str.contains("人気")]
         record = {"today": agg(core[core.day == day]), "total": agg(core), "days": sorted(core.day.unique().tolist()),
-                  "by_day": [{"day": d, "n": int(len(g)), "roi": float(round(g.払戻.sum() / (len(g) * 100) * 100, 0))} for d, g in core[core.区分.isin(["◎単勝", "◎複勝", "本線_ワイド", "本線_馬連", "本線_三連複", "本線_複勝"])].groupby("day")]}
+                  "by_day": [{"day": d, "n": int(len(g)), "roi": float(round(g.払戻.sum() / (len(g) * 100) * 100, 0))}
+                             for d, g in core[core.区分.isin(["◎単勝", "◎複勝", "本線_ワイド", "本線_馬連", "本線_三連複", "本線_複勝"])].groupby("day")]}
 
-    json.dump({"day": day, "label": f"{int(day[4:6])}/{int(day[6:8])}", "built": dt.datetime.now().strftime("%Y-%m-%d %H:%M"), "races": races, "record": record},
-              open(out / f"{day}.json", "w", encoding="utf-8"), ensure_ascii=False)
-    idx_f = out / "index.json"; idx = json.loads(idx_f.read_text(encoding="utf-8")) if idx_f.exists() else {"days": []}
-    idx["days"] = sorted(set(idx["days"]) | {day}, reverse=True); idx["latest"] = idx["days"][0]; idx["record"] = record
+    dd = dt.datetime.strptime(day, "%Y%m%d")
+    doc = {"day": day, "label": f"{dd.month}/{dd.day}（{WD[dd.weekday()]}）", "built": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
+           "has_pred": any(z["pred"] for z in races), "races": races, "record": record}
+    json.dump(doc, open(out / f"{day}.json", "w", encoding="utf-8"), ensure_ascii=False)
+    idx_f = out / "index.json"; idx = json.loads(idx_f.read_text(encoding="utf-8")) if idx_f.exists() else {}
+    days = {d["day"]: d for d in idx.get("days", []) if isinstance(d, dict)}
+    days[day] = {"day": day, "label": doc["label"], "venues": sorted({z["venue"] for z in races}), "n": len(races),
+                 "pred": doc["has_pred"], "result": any(z["result"] for z in races)}
+    idx["days"] = sorted(days.values(), key=lambda d: d["day"], reverse=True)
+    idx["latest"] = idx["days"][0]["day"]; idx["record"] = record or idx.get("record")
     idx_f.write_text(json.dumps(idx, ensure_ascii=False), encoding="utf-8")
-    print("wrote", out / f"{day}.json", len(races), "races;", "results" if fin else "no results", "; training", "yes" if tr_by_k else "no")
+    print("wrote", out / f"{day}.json", len(races), "races;", "pred" if doc["has_pred"] else "entries only", ";", "results" if fin else "no results", "; training", "yes" if tr is not None else "no", "; hist", "yes" if runs is not None else "no")
+    return doc
 
 
 if __name__ == "__main__":
