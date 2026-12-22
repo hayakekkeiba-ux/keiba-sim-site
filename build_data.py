@@ -33,7 +33,7 @@ def _runs():
 
 def _training(path):
     if str(path) not in _CACHE:
-        _CACHE[str(path)] = pd.read_parquet(path, columns=["tdate", "ttime", "kettou", "f4", "f3", "f1", "kind"]) if Path(path).exists() else None
+        _CACHE[str(path)] = pd.read_parquet(path, columns=["tdate", "ttime", "kettou", "f6", "f5", "f4", "f3", "f2", "f1", "kind"]) if Path(path).exists() else None
     return _CACHE[str(path)]
 
 
@@ -80,6 +80,71 @@ def training_of(tr, kettou, day):
         if r.prev_avg == r.prev_avg and r.prev_n >= 2: d["vs_avg"] = round(float(r.f4 - r.prev_avg), 1)
         rows.append(d)
     return rows[:3]
+
+
+def _wk(d):  # 月曜始まりの週の月曜。土日のレースなら その週の月〜日がレース週、最終追い切り＝水木、1週前＝前の週の水木、直前の日曜＝前の週の日曜
+    return (pd.Timestamp(d) - pd.Timedelta(days=pd.Timestamp(d).weekday())).normalize()
+
+
+def score_training(t, day, last_race):
+    """調教採点（10点満点, 基準の足し算）。t: この馬の調教 DataFrame。last_race: 前走日（無ければ None）
+       A 終いの脚(1週前追い切りのラスト2Fの速い方)、C 全体時計(ウッド6F/坂路4F)、D 乗り込み量(中間12本以上)、E 直前日曜の坂路、
+       最終追い切り後の補正(終い1Fの落ち込み)。B 併せ馬・F 陣営コメントはデータが無いので 0（未取得）。"""
+    if t is None or t.empty: return None
+    rd = pd.Timestamp(day); race_wk = _wk(rd); prev_wk = race_wk - pd.Timedelta(days=7)
+    t = t[t.tdate < rd].copy()
+    if t.empty: return None
+    t["wd"] = t.tdate.dt.weekday                       # 月=0 … 日=6
+    def last1f(r):                                      # ラスト2Fのうち速い方の1F
+        c = [x for x in (r.f1, (r.f2 - r.f1) if r.f2 == r.f2 and r.f1 == r.f1 else np.nan) if x == x and x > 0]
+        return min(c) if c else np.nan
+    def a_pts(kind, v):
+        if v != v: return 0.0
+        th = [(11.3, 2.0), (11.7, 1.5), (12.0, 1.0), (12.4, 0.5)] if kind == "W" else [(12.2, 2.0), (12.6, 1.5), (13.0, 1.0), (13.4, 0.5)]
+        for lim, p in th:
+            if v <= lim + 1e-9: return p
+        return 0.0
+    def c_pts(kind, r, pool):
+        if kind == "W":
+            v = r.f6 if r.f6 == r.f6 else (pool.f6.dropna().min() if len(pool) else np.nan)
+            if v != v: return 0.5, "6F時計なし→+0.5"
+            return (1.0 if v < 82 else 0.5 if v < 86 else 0.0), f"6F {v:.1f}"
+        v = r.f4
+        if v != v: return 0.0, "時計不明"
+        return (1.0 if v < 53 else 0.5 if v < 56 else 0.0), f"4F {v:.1f}"
+    notes = []; sc = {"A": 0.0, "B": 0.0, "C": 0.0, "D": 0.0, "E": 0.0, "F": 0.0, "adj": 0.0}
+    # 中間 = 前走翌日〜レース前週の土曜
+    mid = t[(t.tdate < race_wk)] if last_race is None else t[(t.tdate > pd.Timestamp(last_race)) & (t.tdate < race_wk)]
+    if last_race is None: mid = mid[mid.tdate >= race_wk - pd.Timedelta(days=21)]
+    n_mid = int(len(mid)); sc["D"] = 0.5 if n_mid >= 12 else 0.0
+    # 1週前追い切り: レース前週の水・木で一番強い（4F が速い）1本。無ければ前週の最速で代用（注記）
+    pw = t[(t.tdate >= prev_wk) & (t.tdate < race_wk)]
+    cand = pw[pw.wd.isin([2, 3])]
+    note1 = ""
+    if cand.empty and not pw.empty: cand = pw; note1 = "1週前は水木以外の時計で代用"
+    one = None
+    if not cand.empty:
+        one = cand.sort_values("f4").iloc[0]; v = last1f(one); sc["A"] = a_pts(one.kind, v)
+        c, cn = c_pts(one.kind, one, pw[pw.kind == one.kind]); sc["C"] = c
+        notes.append(f"1週前 {one.tdate:%m/%d} {('ウッド' if one.kind == 'W' else '坂路')} 4F {one.f4:.1f} 終い {v:.1f}" if v == v else f"1週前 {one.tdate:%m/%d} 終い不明"); notes.append(cn)
+        if note1: notes.append(note1)
+    else:
+        notes.append("1週前に強めなし")
+    # E 直前の日曜の坂路（レース週の前の日曜）
+    sun = t[(t.tdate == race_wk - pd.Timedelta(days=1)) & (t.kind == "坂路")]
+    if not sun.empty:
+        v = sun.f4.min(); sc["E"] = 1.0 if v < 54 else 0.5 if v < 57 else 0.0; notes.append(f"日曜坂路 4F {v:.1f}")
+    # 最終追い切り（レース週の水・木）後の補正
+    fin_w = t[(t.tdate >= race_wk) & t.wd.isin([2, 3])]
+    final = None
+    if not fin_w.empty and one is not None:
+        final = fin_w.sort_values("f4").iloc[0]; v1 = last1f(one); v2 = last1f(final)
+        if v1 == v1 and v2 == v2:
+            d = v2 - v1; sc["adj"] = 0.5 if d <= 0.2 else (-0.5 if d >= 0.5 else 0.0)
+            notes.append(f"最終 {final.tdate:%m/%d} 終い {v2:.1f}（1週前比 {d:+.1f}）")
+    total = 5.0 + sum(sc.values()); total = round(min(10.0, max(0.0, total)) * 2) / 2
+    return {"total": total, **{k: sc[k] for k in ("A", "B", "C", "D", "E", "F", "adj")}, "n_mid": n_mid, "notes": "／".join(notes),
+            "final": final is not None, "has_week": one is not None}
 
 
 def last_odds(day, key):
@@ -141,6 +206,7 @@ def build(day, pred_dir=None, race=None, results=None, training=None, bets=None,
                  "odds": _num(h.get("単勝オッズ")) if h else _num(o[0]), "pop": (int(h["人気"]) if h and h.get("人気") == h.get("人気") else (o[1] if o[1] else None)),
                  "plo": _num(h.get("複勝下限")) if h else _num(o[2]),
                  "training": training_of(tr, x.kettou, day), "hist": history_of(runs, str(x.kettou), day)}
+            d["tscore"] = score_training(tr.get(x.kettou) if tr else None, day, (pd.Timestamp("20" + d["hist"][0]["date"].replace(".", "")) if d["hist"] else None))
             if h:
                 d.update({"win": h["勝率"], "p3": h["3着内率"], "own": h["自前勝率"], "mk": h["市場勝率"], "ev": h.get("期待値"), "mark": p["marks"].get(str(u), ""),
                           "surf": h.get("替わり", ""), "flow": h.get("売れ行き")})
