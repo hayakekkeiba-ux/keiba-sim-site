@@ -94,7 +94,7 @@ def score_training(t, day, last_race):
     rd = pd.Timestamp(day); race_wk = _wk(rd); prev_wk = race_wk - pd.Timedelta(days=7)
     t = t[t.tdate < rd].copy()
     if t.empty: return None
-    t["wd"] = t.tdate.dt.weekday                       # 月=0 … 日=6
+    t["wd"] = t.tdate.dt.day_of_week                   # 月=0 … 日=6
     def last1f(r):                                      # ラスト2Fのうち速い方の1F
         c = [x for x in (r.f1, (r.f2 - r.f1) if r.f2 == r.f2 and r.f1 == r.f1 else np.nan) if x == x and x > 0]
         return min(c) if c else np.nan

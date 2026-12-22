@@ -6,14 +6,14 @@
 <title>KEIBA SIM｜中央競馬 確率シミュレーション予想</title>
 <meta name="claude:search" content="中央競馬（JRA）のAI予想サイト。開催日を選び、レースの出馬表（枠・馬番・馬名・性齢・斤量・騎手・厩舎・オッズ）を表示し、現行モデル・新モデル・単穴複穴のAIを切り替えて勝率や3着内率、印、買い目を重ねて見る。馬を押すと過去5走の戦績。調教タイム、確定結果と払戻、成績ページ。netkeiba や競馬S に似た作り。">
 <style>
-:root{--bg:#f4f5f8;--card:#fff;--ink:#1b1f2a;--sub:#6b7280;--line:#e5e7eb;--navy:#15213b;--acc:#e63946;--acc2:#2563eb;--gold:#c9a227;--green:#15803d;--chip:#eef1f6}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1420;--card:#171d2c;--ink:#e8eaf0;--sub:#9aa3b5;--line:#2a3245;--navy:#0b1020;--chip:#222a3c}}
+:root{--bg:#eef1ec;--card:#fff;--ink:#17201b;--sub:#66706a;--line:#dfe5df;--navy:#0f3b2c;--navy2:#165540;--acc:#d7263d;--acc2:#1f5fbf;--gold:#c9a227;--green:#1b7f4a;--chip:#e6ece6;--head:#f3f6f1}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1511;--card:#15201a;--ink:#e9efe9;--sub:#98a69c;--line:#263428;--navy:#0a2b20;--navy2:#0f3b2c;--chip:#1f2c24;--head:#1a271f}}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
 a{color:inherit;text-decoration:none}button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-.wrap{max-width:900px;margin:0 auto;padding:0 12px 60px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;overflow-x:auto}
+.wrap{max-width:960px;margin:0 auto;padding:0 12px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;overflow-x:auto;box-shadow:0 1px 2px #0001}
 .sub{color:var(--sub);font-size:12px}.num{font-variant-numeric:tabular-nums}
-table{width:100%;border-collapse:collapse}th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{font-weight:600;color:var(--sub);font-size:11px}td.l,th.l{text-align:left}
+table{width:100%;border-collapse:collapse}th,td{padding:7px 5px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{font-weight:700;color:var(--sub);font-size:11px;background:var(--head);position:sticky;top:0}td.l,th.l{text-align:left}
 .chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--chip);font-size:12px;margin-right:4px}
 .hidden{display:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -21,16 +21,16 @@ table{width:100%;border-collapse:collapse}th,td{padding:6px 4px;border-bottom:1p
 </head>
 <body>
 <style>
-header{background:var(--navy);color:#fff;position:sticky;top:0;z-index:5}
-.hd{max-width:900px;margin:0 auto;padding:10px 12px;display:flex;align-items:center;gap:12px}
-.brand{font-weight:800;letter-spacing:.04em;font-size:18px;white-space:nowrap}.brand small{font-weight:400;opacity:.75;font-size:11px;margin-left:8px}@media(max-width:520px){.brand small{display:none}}
-nav{margin-left:auto;display:flex;gap:2px}nav a{padding:6px 8px;border-radius:8px;font-size:13px;opacity:.85;white-space:nowrap}nav a.on{background:rgba(255,255,255,.14);opacity:1}
-.banner{background:#fff3cd;color:#5c4300;border-bottom:1px solid #f1dd8a;font-size:12px}.banner .hd{padding:6px 12px}
-@media(prefers-color-scheme:dark){.banner{background:#3a2f0a;color:#f5e3a1;border-color:#5a4a12}}
+header{background:linear-gradient(180deg,var(--navy) 0%,var(--navy2) 100%);color:#fff;position:sticky;top:0;z-index:5;border-bottom:3px solid var(--gold)}
+.hd{max-width:960px;margin:0 auto;padding:10px 12px;display:flex;align-items:center;gap:12px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:900;letter-spacing:.06em;font-size:19px;white-space:nowrap}.brand svg{width:30px;height:30px}.brand small{font-weight:500;opacity:.8;font-size:11px;letter-spacing:0;margin-left:4px}@media(max-width:560px){.brand small{display:none}}
+nav{margin-left:auto;display:flex;gap:2px}nav a{padding:7px 10px;border-radius:6px;font-size:13px;opacity:.85;white-space:nowrap;font-weight:600}nav a.on{background:var(--gold);color:#1a1a1a;opacity:1}
+.banner{background:#fbf3d6;color:#5c4300;border-bottom:1px solid #ead98f;font-size:12px}.banner .hd{padding:5px 12px}
+@media(prefers-color-scheme:dark){.banner{background:#2d2610;color:#f1dfa2;border-color:#4d4216}}
 </style>
 <header>
   <div class="hd">
-    <a href="#home" class="brand">KEIBA SIM<small>確率シミュレーション予想</small></a>
+    <a href="#home" class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3a13 13 0 0 0-9 22.4V29h5v-4h8v4h5v-3.6A13 13 0 0 0 16 3zm0 4a9 9 0 0 1 6.4 15.3L21 23.6H11l-1.4-1.3A9 9 0 0 1 16 7z" fill="#c9a227"/><circle cx="12.5" cy="15" r="1.6" fill="#c9a227"/><circle cx="19.5" cy="15" r="1.6" fill="#c9a227"/></svg>KEIBA SIM<small>中央競馬 確率シミュレーション予想</small></a>
     <nav><a href="#home" data-nav="home">予想</a><a href="#record" data-nav="record">成績</a><a href="#about" data-nav="about">仕組み</a></nav>
   </div>
   <div class="banner"><div class="hd">発走15分前のオッズで全レースを予想し、確定後に結果と成績を自動で反映します。馬券は自己責任で、20歳になってから。</div></div>
@@ -40,17 +40,17 @@ nav{margin-left:auto;display:flex;gap:2px}nav a{padding:6px 8px;border-radius:8p
 
 <!-- ■ ホーム：日付 → 開催場 → レース一覧 -->
 <style>
-.days{display:flex;gap:6px;margin:12px 0 4px;overflow-x:auto;padding-bottom:4px}.days button{padding:8px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-weight:700;white-space:nowrap}.days button.on{background:var(--navy);color:#fff;border-color:var(--navy)}.days button small{display:block;font-weight:400;font-size:10px;opacity:.8}
-.venues{display:flex;gap:6px;margin:8px 0;overflow-x:auto}.venues button{padding:6px 14px;border-radius:999px;background:var(--chip);font-weight:600}.venues button.on{background:var(--acc);color:#fff}
+.days{display:flex;gap:6px;margin:12px 0 4px;overflow-x:auto;padding-bottom:4px}.days button{padding:8px 14px;border-radius:8px;background:var(--card);border:1px solid var(--line);font-weight:800;white-space:nowrap;border-left:4px solid var(--line)}.days button.on{background:var(--navy);color:#fff;border-color:var(--navy);border-left-color:var(--gold)}.days button small{display:block;font-weight:500;font-size:10px;opacity:.8}
+.venues{display:flex;gap:6px;margin:8px 0;overflow-x:auto}.venues button{padding:7px 16px;border-radius:6px;background:var(--card);border:1px solid var(--line);font-weight:800;letter-spacing:.05em}.venues button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 .rlist{display:grid;gap:8px}
-.race{display:grid;grid-template-columns:52px 1fr auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
-.race .rn{font-weight:800;font-size:18px;text-align:center}.race .rn small{display:block;font-size:11px;color:var(--sub);font-weight:400}
-.race .ttl{font-weight:600}.race .meta{font-size:12px;color:var(--sub)}
-.race .hon{text-align:right}.race .hon b{color:var(--acc)}.race .hon .sub{display:block}
-.badge{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;color:#fff;background:var(--sub);margin-left:4px}.badge.hit{background:var(--green)}.badge.miss{background:#9ca3af}.badge.g1{background:var(--gold)}.badge.wait{background:var(--acc2)}
+.race{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 12px 0 0;overflow:hidden;box-shadow:0 1px 2px #0001}
+.race .rn{font-weight:900;font-size:20px;text-align:center;background:var(--navy);color:#fff;align-self:stretch;display:flex;flex-direction:column;justify-content:center;padding:8px 0;font-family:Georgia,"Times New Roman",serif}.race .rn small{display:block;font-size:10px;opacity:.8;font-weight:500;font-family:inherit}
+.race .ttl{font-weight:800}.race .meta{font-size:12px;color:var(--sub)}
+.race .hon{text-align:right;padding:8px 0}.race .hon b{color:var(--acc);font-size:15px}.race .hon .sub{display:block}
+.badge{display:inline-block;font-size:11px;padding:1px 6px;border-radius:3px;color:#fff;background:var(--sub);margin-left:4px;font-weight:700}.badge.hit{background:var(--green)}.badge.miss{background:#9ca3af}.badge.g1{background:var(--gold);color:#1a1a1a}.badge.wait{background:var(--acc2)}
 .modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
-.mode{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}.mode b{display:block;font-size:14px}.mode span{font-size:11px;color:var(--sub)}
-.mode.a{border-top:3px solid var(--acc2)}.mode.b{border-top:3px solid var(--green)}.mode.c{border-top:3px solid var(--acc)}
+.mode{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}.mode b{display:block;font-size:14px}.mode span{font-size:11px;color:var(--sub)}
+.mode.a{border-top:4px solid var(--acc2)}.mode.b{border-top:4px solid var(--green)}.mode.c{border-top:4px solid var(--acc)}
 </style>
 <section id="view-home">
   <div class="days" id="days"></div>
@@ -66,24 +66,24 @@ nav{margin-left:auto;display:flex;gap:2px}nav a{padding:6px 8px;border-radius:8p
 
 <!-- ■ レース：出馬表 ＋ AI切替 -->
 <style>
-.rhead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:12px 0 6px}.rhead h2{margin:0;font-size:20px}.rhead .back{font-size:13px;color:var(--acc2)}
-.rnav{display:flex;gap:6px;align-items:center;margin:4px 0 8px}.rnav a{padding:4px 10px;border-radius:8px;background:var(--chip);font-size:13px}
-.ai{display:flex;gap:6px;overflow-x:auto;padding:6px 0;margin:6px 0}.ai button{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-weight:600;white-space:nowrap;font-size:13px}
+.rhead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:12px 0 4px}.rhead h2{margin:0;font-size:21px;font-weight:900}.rhead .back{font-size:13px;color:var(--acc2);font-weight:600}
+.rnav{display:flex;gap:6px;align-items:center;margin:4px 0 8px}.rnav a{padding:4px 10px;border-radius:6px;background:var(--chip);font-size:13px;font-weight:600}
+.ai{display:flex;gap:6px;overflow-x:auto;padding:6px 0;margin:6px 0}.ai button{padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--card);font-weight:800;white-space:nowrap;font-size:13px}
 .ai button.on{color:#fff;border-color:transparent}.ai button.on.m0{background:var(--navy)}.ai button.on.m1{background:var(--acc2)}.ai button.on.m2{background:var(--green)}.ai button.on.m3{background:var(--acc)}
-.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin:6px 0 10px}.tabs button{padding:8px 12px;border-bottom:2px solid transparent;font-weight:600;white-space:nowrap;color:var(--sub)}.tabs button.on{color:var(--ink);border-color:var(--acc)}
-.waku{display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:4px;font-weight:700;font-size:12px;border:1px solid #0002}
-.w1{background:#fff;color:#000}.w2{background:#222;color:#fff}.w3{background:#e63946;color:#fff}.w4{background:#2563eb;color:#fff}.w5{background:#f4d03f;color:#000}.w6{background:#15803d;color:#fff}.w7{background:#f39c12;color:#fff}.w8{background:#f6a5c0;color:#000}
-.mark{display:inline-block;width:22px;text-align:center;font-weight:800}.mark.hon{color:var(--acc)}.mark.ana{color:var(--acc2)}
-.bar{display:inline-block;height:7px;border-radius:4px;vertical-align:middle;opacity:.75}
-tr.h{cursor:pointer}tr.h:hover td{background:rgba(37,99,235,.06)}tr.fin1 td{background:rgba(201,162,39,.14)}tr.fin2 td{background:rgba(107,114,128,.10)}tr.fin3 td{background:rgba(180,83,9,.10)}tr.scr td{opacity:.45;text-decoration:line-through}
-tr.detail td{background:var(--chip);padding:8px 10px;white-space:normal}
-.hist{width:100%;font-size:12px}.hist th,.hist td{padding:3px 4px;border-bottom:1px dashed var(--line)}.hist td.f1{color:var(--acc);font-weight:700}
-.betgrp{margin:8px 0}.betgrp h4{margin:6px 0 2px;font-size:13px}.bet{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px dashed var(--line);font-size:14px}.bet .ev{color:var(--sub);font-size:12px}
+.tabs{display:flex;gap:2px;border-bottom:2px solid var(--line);margin:6px 0 10px;flex-wrap:wrap}.tabs button{padding:8px 14px;margin-bottom:-2px;border-bottom:3px solid transparent;font-weight:800;white-space:nowrap;color:var(--sub)}.tabs button.on{color:var(--ink);border-color:var(--acc)}
+.waku{display:inline-block;width:24px;height:24px;line-height:24px;text-align:center;border-radius:3px;font-weight:800;font-size:13px;border:1px solid #0002}
+.w1{background:#fff;color:#000}.w2{background:#222;color:#fff}.w3{background:#e63946;color:#fff}.w4{background:#2563eb;color:#fff}.w5{background:#f4d03f;color:#000}.w6{background:#1b7f4a;color:#fff}.w7{background:#f39c12;color:#fff}.w8{background:#f6a5c0;color:#000}
+.mark{display:inline-block;width:24px;text-align:center;font-weight:900;font-size:16px}.mark.hon{color:var(--acc)}.mark.ana{color:var(--acc2)}
+.bar{display:inline-block;height:7px;border-radius:4px;vertical-align:middle;opacity:.8}
+tr.h{cursor:pointer}tr.h:nth-child(even) td{background:rgba(0,0,0,.015)}tr.h:hover td{background:rgba(31,95,191,.07)}tr.fin1 td{background:rgba(201,162,39,.18)!important}tr.fin2 td{background:rgba(107,114,128,.12)!important}tr.fin3 td{background:rgba(180,83,9,.12)!important}tr.scr td{opacity:.45;text-decoration:line-through}
+tr.detail td{background:var(--head);padding:8px 10px;white-space:normal}
+.hist{width:100%;font-size:12px}.hist th{position:static;background:transparent}.hist th,.hist td{padding:3px 4px;border-bottom:1px dashed var(--line)}.hist td.f1{color:var(--acc);font-weight:800}
+.betgrp{margin:8px 0}.betgrp h4{margin:6px 0 2px;font-size:13px;padding-left:8px;border-left:4px solid var(--gold)}.bet{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px dashed var(--line);font-size:14px}.bet .ev{color:var(--sub);font-size:12px}
 .note{font-size:12px;color:var(--sub);margin:6px 0}
-.anacard{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;margin:8px 0}.anacard .u{font-size:22px;font-weight:800;text-align:center}.anacard .p3{font-size:20px;font-weight:800;color:var(--acc)}.anacard .p3 small{font-size:11px;color:var(--sub);font-weight:400;display:block}
-.res{display:flex;gap:8px;flex-wrap:wrap}.res .pl{background:var(--chip);border-radius:8px;padding:6px 10px}.res .pl b{font-size:16px}
-.pay td{text-align:left}.tr-bad{color:var(--sub)}.tr-good{color:var(--green);font-weight:600}
-.tag{display:inline-block;font-size:10px;padding:0 5px;border-radius:3px;border:1px solid var(--line);color:var(--sub);margin-left:3px}.tag.tan{color:var(--acc2);border-color:var(--acc2)}.tag.fuku{color:var(--acc);border-color:var(--acc)}
+.anacard{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:8px;margin:8px 0}.anacard .u{font-size:24px;font-weight:900;text-align:center;font-family:Georgia,serif}.anacard .p3{font-size:22px;font-weight:900;color:var(--acc)}.anacard .p3 small{font-size:11px;color:var(--sub);font-weight:400;display:block}
+.res{display:flex;gap:8px;flex-wrap:wrap}.res .pl{background:var(--chip);border-radius:8px;padding:6px 12px;border-left:4px solid var(--gold)}.res .pl b{font-size:17px}
+.pay td{text-align:left}.tr-bad{color:var(--sub)}.tr-good{color:var(--green);font-weight:700}
+.tag{display:inline-block;font-size:10px;padding:0 5px;border-radius:3px;border:1px solid var(--line);color:var(--sub);margin-left:3px;font-weight:700}.tag.tan{color:var(--acc2);border-color:var(--acc2)}.tag.fuku{color:var(--acc);border-color:var(--acc)}
 </style>
 <section id="view-race" class="hidden">
   <div class="rhead"><a href="#home" class="back" id="r-back">← 一覧へ</a><h2 id="r-title"></h2><span class="sub" id="r-meta"></span></div>
@@ -95,8 +95,9 @@ tr.detail td{background:var(--chip);padding:8px 10px;white-space:normal}
 
 <!-- ■ 成績 -->
 <style>
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}.kpi b{font-size:26px;display:block}.kpi span{font-size:12px;color:var(--sub)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.kpi{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--gold);border-radius:10px;padding:12px}.kpi b{font-size:28px;display:block;font-family:Georgia,serif}.kpi span{font-size:12px;color:var(--sub)}
 .roi-ok{color:var(--green)}.roi-ng{color:var(--acc)}
+h2{font-weight:900}
 </style>
 <section id="view-record" class="hidden">
   <h2>成績</h2>
