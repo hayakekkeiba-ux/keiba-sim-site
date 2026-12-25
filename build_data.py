@@ -184,6 +184,10 @@ def build(day, pred_dir=None, race=None, results=None, training=None, bets=None,
     preds = {}
     for f in sorted(pred_dir.glob(f"{day}_*.json")):
         p = json.loads(f.read_text(encoding="utf-8")); preds[p["key"]] = p
+    ams = {}                                                      # 朝予想（9:00・自前のみ, morning.py）
+    for f in sorted((ROOT / "predictions" / "morning" / day[:4]).glob(f"{day}_*.json")):
+        try: a = json.loads(f.read_text(encoding="utf-8")); ams[a["key"]] = a
+        except Exception as e: print("morning parse error", f, e)
     runs = _runs(); tr_all = _training(training)
     ks = set(se.kettou.astype(str)); tr = ({k: g for k, g in tr_all[tr_all.kettou.isin(ks)].groupby("kettou")} if tr_all is not None else None)
 
@@ -195,6 +199,7 @@ def build(day, pred_dir=None, race=None, results=None, training=None, bets=None,
             except Exception: p["marks"] = {}
             p.setdefault("picks", [])
         ph = {int(h["umaban"]): h for h in p["horses"]} if p else {}
+        am = ams.get(key); ah = {int(h["umaban"]): h for h in am["horses"]} if am else {}
         snap, otime = last_odds(day, key)
         H = []
         for x in s.itertuples():
@@ -207,12 +212,15 @@ def build(day, pred_dir=None, race=None, results=None, training=None, bets=None,
                  "plo": _num(h.get("複勝下限")) if h else _num(o[2]),
                  "training": training_of(tr, x.kettou, day), "hist": history_of(runs, str(x.kettou), day)}
             d["tscore"] = score_training(tr.get(x.kettou) if tr else None, day, (pd.Timestamp("20" + d["hist"][0]["date"].replace(".", "")) if d["hist"] else None))
+            if am and u in ah:
+                a = ah[u]; d.update({"am_win": a["勝率"], "am_p3": a["3着内率"], "am_mark": am["marks"].get(str(u), ""), "am_nn_mark": am["nn_marks"].get(str(u), ""),
+                                     "am_nn_win": a.get("NN勝率"), "am_nn_p3": a.get("NN3着内率")})
             if h:
                 d.update({"win": h["勝率"], "p3": h["3着内率"], "own": h["自前勝率"], "mk": h["市場勝率"], "ev": h.get("期待値"), "mark": p["marks"].get(str(u), ""),
                           "surf": h.get("替わり", ""), "flow": h.get("売れ行き")})
             if (key, u) in fin: d["fin"] = fin[(key, u)]
             H.append(d)
-        H.sort(key=lambda z: (-(z.get("win") or 0), z["u"]))
+        H.sort(key=lambda z: (-(z.get("win") or z.get("am_win") or 0), z["u"]))
         # 複穴
         if p and p.get("fukuana"): ana3 = [int(u) for u in p["fukuana"]]
         elif p: ana3 = [z["u"] for z in sorted([z for z in H if z.get("pop") and z["pop"] >= 6 and "p3" in z], key=lambda z: -z["p3"])[:3]]
@@ -240,7 +248,8 @@ def build(day, pred_dir=None, race=None, results=None, training=None, bets=None,
         races.append({"id": p["race_id"] if p else f"{day}_{r.ba}_{r.R:02d}_{rn}", "key": key, "venue": r.ba, "R": int(r.R), "name": rn, "cl": r.cl or "", "td": r.td,
                       "dist": int(r.dist), "start": f"{r.start[:2]}:{r.start[2:]}" if str(r.start).isdigit() else "", "n": int(sum(1 for z in H if not z["scratched"])),
                       "baba": baba, "odds_time": (f"{p['odds_time'][4:6]}:{p['odds_time'][6:8]}" if p and p.get("odds_time") else otime), "pred": p is not None,
-                      "marks": p["marks"] if p else {}, "horses": H, "hon": hon, "myo": myo, "nn": nnd, "result": result, "ana3": ana3})
+                      "marks": p["marks"] if p else {}, "horses": H, "hon": hon, "myo": myo, "nn": nnd, "result": result, "ana3": ana3,
+                      "am": ({"asof": am.get("asof", "")[11:16], "marks": am["marks"], "nn_marks": am["nn_marks"], "ana3": am.get("ana3", [])} if am else None)})
     races.sort(key=lambda z: (z["start"], z["venue"]))
 
     record = None
@@ -256,12 +265,12 @@ def build(day, pred_dir=None, race=None, results=None, training=None, bets=None,
 
     dd = dt.datetime.strptime(day, "%Y%m%d")
     doc = {"day": day, "label": f"{dd.month}/{dd.day}（{WD[dd.weekday()]}）", "built": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
-           "has_pred": any(z["pred"] for z in races), "races": races, "record": record}
+           "has_pred": any(z["pred"] for z in races), "has_am": any(z["am"] for z in races), "races": races, "record": record}
     json.dump(doc, open(out / f"{day}.json", "w", encoding="utf-8"), ensure_ascii=False)
     idx_f = out / "index.json"; idx = json.loads(idx_f.read_text(encoding="utf-8")) if idx_f.exists() else {}
     days = {d["day"]: d for d in idx.get("days", []) if isinstance(d, dict)}
     days[day] = {"day": day, "label": doc["label"], "venues": sorted({z["venue"] for z in races}), "n": len(races),
-                 "pred": doc["has_pred"], "result": any(z["result"] for z in races)}
+                 "pred": doc["has_pred"], "am": doc["has_am"], "result": any(z["result"] for z in races)}
     idx["days"] = sorted(days.values(), key=lambda d: d["day"], reverse=True)
     idx["latest"] = idx["days"][0]["day"]; idx["record"] = record or idx.get("record")
     idx_f.write_text(json.dumps(idx, ensure_ascii=False), encoding="utf-8")
