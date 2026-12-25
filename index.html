@@ -33,7 +33,7 @@ nav{margin-left:auto;display:flex;gap:2px}nav a{padding:7px 10px;border-radius:6
     <a href="#home" class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3a13 13 0 0 0-9 22.4V29h5v-4h8v4h5v-3.6A13 13 0 0 0 16 3zm0 4a9 9 0 0 1 6.4 15.3L21 23.6H11l-1.4-1.3A9 9 0 0 1 16 7z" fill="#c9a227"/><circle cx="12.5" cy="15" r="1.6" fill="#c9a227"/><circle cx="19.5" cy="15" r="1.6" fill="#c9a227"/></svg>KEIBA SIM<small>中央競馬 確率シミュレーション予想</small></a>
     <nav><a href="#home" data-nav="home">予想</a><a href="#record" data-nav="record">成績</a><a href="#about" data-nav="about">仕組み</a></nav>
   </div>
-  <div class="banner"><div class="hd">発走15分前のオッズで全レースを予想し、確定後に結果と成績を自動で反映します。馬券は自己責任で、20歳になってから。</div></div>
+  <div class="banner"><div class="hd">朝9:00にAIだけの朝予想、発走15分前にオッズを加味した確定予想を全レースで公開し、確定後に結果と成績を自動で反映します。馬券は自己責任で、20歳になってから。</div></div>
 </header>
 
 <main class="wrap">
@@ -114,7 +114,7 @@ h2{font-weight:900}
     <p>過去10年のJRA全レースから、各馬の<b>能力（AS）・適性（AAR）・脚質と枠・馬場の偏り・展開</b>を数値化し、1レースにつき<b>10万回のシミュレーション</b>を回して「勝率」「3着内率」を出します。</p>
     <p>勝率は<b>自前7：市場3</b>で合成し（市場＝発走15分前のオッズ）、「自前と市場の見方が割れたところ」を狙います。</p>
     <p><b>現行モデル</b>は勝率重視の◎○▲△。<b>新モデル</b>は過去5走を直接読むニューラルネットで、同じ条件で並走させて比べています。<b>単穴</b>は勝ち切る可能性のある人気薄（単勝期待値が高い馬）、<b>複穴</b>は6番人気以下で「3着までに来る確率」が高い順。3着内率は市場より当てられている（検証済み）のが強みです。</p>
-    <p>出馬表は木曜〜金曜に確定し次第、予想より先に載ります。馬名を押すと過去5走。<b>調教タイム</b>は参考表示で、予想には入れていません。</p>
+    <p>開催日の朝9:00に<b>朝予想</b>（自前モデルだけ・オッズ未反映）を全レース出し、発走15分前にそのときのオッズを加味した<b>確定予想</b>に更新します。成績は確定予想で集計し、朝予想は参考です。出馬表は木曜〜金曜に確定し次第、予想より先に載ります。馬名を押すと過去5走。<b>調教タイム</b>は参考表示で、予想には入れていません。</p>
     <p class="note">用語：期待値＝確率×オッズ。1.0を超えると理論上プラス。確定オッズは締切までに下がることが多いので、表示より低くなる前提で見てください。</p>
   </div>
 </section>
@@ -146,16 +146,17 @@ async function renderHome(){
   const D=await loadDay(day);
   $("#days").innerHTML=IDX.days.slice().sort((a,b)=>a.day.localeCompare(b.day)).map(d=>`<button class="${d.day===day?"on":""}" data-d="${d.day}">${esc(d.label)}<small>${esc(d.venues.join("・"))}${d.pred?"":"・出馬表"}</small></button>`).join("");
   $("#days").querySelectorAll("button").forEach(b=>b.onclick=async()=>{day=b.dataset.d;venue=null;renderHome()});
-  $("#day-sub").textContent=D.has_pred?`${D.races.length}レース・発走15分前のオッズで予想・更新 ${D.built}`:`${D.races.length}レース・出馬表（予想は各レースの発走15分前に出ます）`;
+  $("#day-sub").textContent=D.has_pred?`${D.races.length}レース・朝9:00に自前のみの朝予想、発走15分前にオッズを加味した確定予想・更新 ${D.built}`:D.has_am?`${D.races.length}レース・朝予想（オッズ未反映）を公開中。確定予想は各レースの発走15分前`:`${D.races.length}レース・出馬表（朝9:00に朝予想、発走15分前に確定予想）`;
   const vs=[...new Set(D.races.map(r=>r.venue))]; if(!venue||!vs.includes(venue)) venue=vs[0];
   $("#venues").innerHTML=vs.map(v=>`<button class="${v===venue?"on":""}" data-v="${esc(v)}">${esc(v)}</button>`).join("");
   $("#venues").querySelectorAll("button").forEach(b=>b.onclick=()=>{venue=b.dataset.v;renderHome()});
   const rs=D.races.filter(r=>r.venue===venue).sort((a,b)=>a.R-b.R);
   $("#rlist").innerHTML=rs.map(r=>{
     const hon=r.horses.find(h=>h.mark==="◎"); const won=r.result?r.result.top3.find(t=>t.fin===1):null;
-    const badge=r.result&&hon?(hon.fin<=3?`<span class="badge hit">◎${hon.fin}着</span>`:`<span class="badge miss">◎${hon.fin??"6着〜"}</span>`):(r.pred?"":`<span class="badge wait">出馬表</span>`);
+    const amh=!r.pred&&r.am?r.horses.find(h=>h.am_mark==="◎"):null;
+    const badge=r.result&&hon?(hon.fin<=3?`<span class="badge hit">◎${hon.fin}着</span>`:`<span class="badge miss">◎${hon.fin??"6着〜"}</span>`):(r.pred?"":amh?`<span class="badge wait">朝予想</span>`:`<span class="badge wait">出馬表</span>`);
     const g=/G1|G2|G3/.test(r.cl)?`<span class="badge g1">${esc(r.cl)}</span>`:"";
-    const right=r.pred&&hon?`<b>◎${hon.u} ${esc(hon.name)}</b><span class="sub">勝率${pct(hon.win)}・3着内${pct(hon.p3)}・${fx(hon.odds)}倍</span>`:`<span class="sub">予想は${esc(r.start)}の15分前</span>`;
+    const right=r.pred&&hon?`<b>◎${hon.u} ${esc(hon.name)}</b><span class="sub">勝率${pct(hon.win)}・3着内${pct(hon.p3)}・${fx(hon.odds)}倍</span>`:amh?`<b>朝◎${amh.u} ${esc(amh.name)}</b><span class="sub">自前勝率${pct(amh.am_win)}・確定は${esc(r.start)}の15分前</span>`:`<span class="sub">朝予想は9:00、確定は${esc(r.start)}の15分前</span>`;
     return `<a class="race" href="#r${r.key}"><div class="rn">${r.R}<small>${esc(r.start)}</small></div>
       <div><div class="ttl">${esc(r.name||r.cl)}${g}${badge}</div><div class="meta">${esc(r.td)}${r.dist??""}m${r.baba?`・${esc(r.baba)}`:""}・${r.n}頭${won?`・1着 ${won.u} ${esc(won.name)}`:""}</div></div>
       <div class="hon">${right}</div></a>`;
@@ -171,11 +172,14 @@ async function renderRace(key){
   $("#r-nav").innerHTML=`${i>0?`<a href="#r${same[i-1].key}">← ${same[i-1].R}R</a>`:""}<span class="sub">${esc(r.venue)}</span>${i<same.length-1?`<a href="#r${same[i+1].key}">${same[i+1].R}R →</a>`:""}`;
   $("#r-tabs").querySelectorAll("button").forEach(b=>{b.classList.toggle("on",b.dataset.tab===tab);b.onclick=()=>{tab=b.dataset.tab;renderRace(key)}});
   const modes=[["m0","出馬表のみ"],["m1","現行モデル"],["m2","新モデル"],["m3","単穴・複穴"]];
-  $("#r-ai").innerHTML=tab==="card"?modes.map((m,k)=>`<button class="${k===ai?"on "+m[0]:""}" data-k="${k}">${m[1]}${k>0&&!r.pred?" <small>(未公開)</small>":""}</button>`).join(""):"";
+  const amOnly=!r.pred&&!!r.am;
+  $("#r-ai").innerHTML=tab==="card"?modes.map((m,k)=>`<button class="${k===ai?"on "+m[0]:""}" data-k="${k}">${m[1]}${k>0&&!r.pred?(amOnly?" <small>(朝予想)</small>":" <small>(未公開)</small>"):""}</button>`).join(""):"";
   $("#r-ai").querySelectorAll("button").forEach(b=>b.onclick=()=>{ai=+b.dataset.k;renderRace(key)});
   const body=$("#r-body"); const finCls=h=>h.scratched?"scr":h.fin===1?"fin1":h.fin===2?"fin2":h.fin===3?"fin3":"";
   const nh=r.nn?Object.fromEntries(r.nn.horses.map(x=>[x.u,x])):{}; const nmk=u=>(r.nn&&r.nn.marks[String(u)])||"";
-  const markCell=h=>{ if(ai===1) return h.mark?`<span class="mark ${h.mark==="◎"?"hon":h.mark==="穴"?"ana":""}">${h.mark==="穴"?"穴":h.mark}</span>`:"";
+  const mk=m=>m?`<span class="mark ${m==="◎"?"hon":m==="穴"?"ana":""}">${m}</span>`:"";
+  const markCell=h=>{ if(amOnly){ if(ai===1) return mk(h.am_mark); if(ai===2) return mk(h.am_nn_mark); if(ai===3) return r.am.ana3.includes(h.u)?'<span class="tag fuku">穴候補</span>':""; return ""; }
+    if(ai===1) return h.mark?`<span class="mark ${h.mark==="◎"?"hon":h.mark==="穴"?"ana":""}">${h.mark==="穴"?"穴":h.mark}</span>`:"";
     if(ai===2){const m=nmk(h.u); return m?`<span class="mark ${m==="◎"?"hon":m==="穴"?"ana":""}">${m==="穴"?"穴":m}</span>`:"";}
     if(ai===3){ return (h.mark==="穴"?'<span class="tag tan">単穴</span>':"")+(r.ana3.includes(h.u)?'<span class="tag fuku">複穴</span>':""); } return ""; };
   const betList=(bs,title,note)=>{ if(!bs||!bs.length) return ""; const g={}; bs.forEach(b=>(g[b.type]??=[]).push(b));
@@ -186,11 +190,16 @@ async function renderRace(key){
       ${h.hist.length?`<table class="hist"><tr><th class="l">日付</th><th class="l">場</th><th class="l">レース</th><th class="l">コース</th><th>馬場</th><th>着</th><th>頭</th><th>人気</th><th>単勝</th><th class="l">騎手</th><th>斤</th><th>タイム</th><th>上り</th><th>通過</th><th>着差</th><th>馬体重</th></tr>
       ${h.hist.map(x=>`<tr><td class="l">${x.date}</td><td class="l">${esc(x.ba)}</td><td class="l">${esc(x.rname)}${x.cl?` <span class="sub">${esc(x.cl)}</span>`:""}</td><td class="l">${esc(x.course)}</td><td>${esc(x.baba??"")}</td><td class="${x.fin===1?"f1":""}"><b>${x.fin??"-"}</b></td><td>${x.n??""}</td><td>${x.pop??""}</td><td>${fx(x.odds)}</td><td class="l">${esc(x.jockey)}</td><td>${fx(x.kin)}</td><td>${x.time??""}</td><td>${fx(x.agari)}</td><td>${esc(x.pass)}</td><td>${x.sa==null?"":(x.sa>0?"+":"")+fx(x.sa)}</td><td>${x.bw??""}</td></tr>`).join("")}</table>`:""}</td></tr>`;
   if(tab==="card"){
-    const rows=r.horses.slice().sort((a,b)=>ai===2?((nh[b.u]?.win??0)-(nh[a.u]?.win??0)):ai===0?(a.u-b.u):((b.win??0)-(a.win??0)));
-    const aiHead=ai===1?`<th>評価</th><th>3着内</th><th>自前</th><th>市場</th>`:ai===2?`<th>NN評価</th><th>3着内</th><th>NN自前</th><th>市場</th>`:ai===3?`<th>3着内</th><th>複勝</th><th>期待値</th>`:"";
-    const aiCells=h=>{ if(!r.pred) return ai?`<td class="sub" colspan="4">—</td>`:""; const n=nh[h.u];
-      if(ai===1) return `<td class="num"><b>${pct(h.win)}</b><br><span class="bar" style="width:${Math.min(56,(h.win??0)*120)}px;background:var(--acc2)"></span></td><td class="num">${pct(h.p3)}</td><td class="num">${pct(h.own)}</td><td class="num">${pct(h.mk)}</td>`;
-      if(ai===2) return n?`<td class="num"><b>${pct(n.win)}</b><br><span class="bar" style="width:${Math.min(56,n.win*120)}px;background:var(--green)"></span></td><td class="num">${pct(n.p3)}</td><td class="num">${pct(n.own)}</td><td class="num">${pct(h.mk)}</td>`:`<td class="sub" colspan="4">—</td>`;
+    const rows=r.horses.slice().sort((a,b)=>ai===2?(amOnly?((b.am_nn_win??0)-(a.am_nn_win??0)):((nh[b.u]?.win??0)-(nh[a.u]?.win??0))):ai===0?(a.u-b.u):amOnly?((b.am_win??0)-(a.am_win??0)):((b.win??0)-(a.win??0)));
+    const amCol=r.pred&&r.am&&(ai===1||ai===2);   // 確定後は「朝」列（朝の印と自前勝率）を横に残す
+    const aiHead=ai===1?`${amCol?"<th>朝</th>":""}<th>評価</th><th>3着内</th><th>自前</th><th>市場</th>`:ai===2?`${amCol?"<th>朝</th>":""}<th>NN評価</th><th>3着内</th><th>NN自前</th><th>市場</th>`:ai===3?`<th>3着内</th><th>複勝</th><th>期待値</th>`:"";
+    const amTd=h=>amCol?`<td class="num sub">${esc(ai===1?h.am_mark:h.am_nn_mark)||""} ${pct(ai===1?h.am_win:h.am_nn_win)}</td>`:"";
+    const aiCells=h=>{ if(amOnly){ if(ai===1) return `<td class="num"><b>${pct(h.am_win)}</b><br><span class="bar" style="width:${Math.min(56,(h.am_win??0)*120)}px;background:var(--acc2)"></span></td><td class="num">${pct(h.am_p3)}</td><td class="num">${pct(h.am_win)}</td><td class="sub">-</td>`;
+        if(ai===2) return `<td class="num"><b>${pct(h.am_nn_win)}</b><br><span class="bar" style="width:${Math.min(56,(h.am_nn_win??0)*120)}px;background:var(--green)"></span></td><td class="num">${pct(h.am_nn_p3)}</td><td class="num">${pct(h.am_nn_win)}</td><td class="sub">-</td>`;
+        if(ai===3) return `<td class="num"><b>${pct(h.am_p3)}</b></td><td class="sub">-</td><td class="sub">-</td>`; return ""; }
+      if(!r.pred) return ai?`<td class="sub" colspan="4">—</td>`:""; const n=nh[h.u];
+      if(ai===1) return amTd(h)+`<td class="num"><b>${pct(h.win)}</b><br><span class="bar" style="width:${Math.min(56,(h.win??0)*120)}px;background:var(--acc2)"></span></td><td class="num">${pct(h.p3)}</td><td class="num">${pct(h.own)}</td><td class="num">${pct(h.mk)}</td>`;
+      if(ai===2) return amTd(h)+(n?`<td class="num"><b>${pct(n.win)}</b><br><span class="bar" style="width:${Math.min(56,n.win*120)}px;background:var(--green)"></span></td><td class="num">${pct(n.p3)}</td><td class="num">${pct(n.own)}</td><td class="num">${pct(h.mk)}</td>`:`<td class="sub" colspan="4">—</td>`);
       if(ai===3) return `<td class="num"><b>${pct(h.p3)}</b></td><td class="num">${h.plo?fx(h.plo)+"倍〜":"-"}</td><td class="num">${h.plo&&h.p3!=null?fx(h.p3*h.plo,2):"-"}</td>`; return ""; };
     body.innerHTML=`<div class="card"><table id="umaban">
       <tr><th>枠</th><th>番</th><th></th><th class="l">馬名</th><th>性齢</th><th>斤量</th><th class="l">騎手</th><th class="l">厩舎</th><th>馬体重</th><th>単勝</th><th>人気</th><th>調教</th>${aiHead}${r.result?"<th>着</th>":""}</tr>
@@ -198,7 +207,10 @@ async function renderRace(key){
         <td class="l"><b>${esc(h.name)}</b>${h.blinker?' <span class="tag">B</span>':""}${h.surf?` <span class="tag">${esc(h.surf)}</span>`:""}${h.scratched?' <span class="tag">取消</span>':""}</td>
         <td>${esc(h.sexage)}</td><td class="num">${fx(h.kinryo)}</td><td class="l">${esc(h.jockey)}</td><td class="l">${esc(h.shozoku?h.shozoku.slice(0,1):"")}${esc(h.trainer)}</td><td class="num">${h.bw??"-"}</td>
         <td class="num">${fx(h.odds)}</td><td class="num">${h.pop??"-"}</td><td class="num">${tsc(h)}</td>${aiCells(h)}${r.result?`<td class="num"><b>${h.fin??"<span class='sub'>6〜</span>"}</b></td>`:""}</tr>${openH===h.u?histRow(h):""}`).join("")}</table>
-      <div class="note">${ai===0?"馬名を押すと過去5走。上のボタンでAIの予想を重ねられます。「調教」列は調教採点（10点満点、調教タブに内訳）。":ai===1?"評価＝自前7：市場3の勝率。自前が市場より大きい馬が「見方が割れた馬」。馬名を押すと過去5走。":ai===2?"新モデル（過去5走を直接読むニューラルネット）。現行と同じ自前7：市場3で評価し、並走して成績を比べています。"+(r.nn&&r.nn.backfill?"このレースの数字は後日、当時の15分前オッズで計算したもの。":""):"複穴＝6番人気以下で3着内率が高い3頭、単穴＝勝率10%未満・10倍以上で単勝期待値が最も高い馬。"}${!r.pred?" 予想は発走15分前に公開されます。":""}</div></div>`
+      <div class="note">${ai===0?"馬名を押すと過去5走。上のボタンでAIの予想を重ねられます。「調教」列は調教採点（10点満点、調教タブに内訳）。":ai===1?"評価＝自前7：市場3の勝率。自前が市場より大きい馬が「見方が割れた馬」。馬名を押すと過去5走。":ai===2?"新モデル（過去5走を直接読むニューラルネット）。現行と同じ自前7：市場3で評価し、並走して成績を比べています。"+(r.nn&&r.nn.backfill?"このレースの数字は後日、当時の15分前オッズで計算したもの。":""):"複穴＝6番人気以下で3着内率が高い3頭、単穴＝勝率10%未満・10倍以上で単勝期待値が最も高い馬。"}${amOnly?` <b>朝予想（${esc(r.am.asof)}・自前モデルのみ、オッズ未反映）</b>。発走15分前にオッズを加味した確定予想に置き換わります。穴候補＝勝率6位以下で3着内率が高い馬。`:!r.pred?" 朝9:00に朝予想、発走15分前に確定予想が出ます。":""}</div></div>`
+      +(r.pred&&r.am&&(ai===1||ai===2)?(()=>{const nmOf=u=>{const h=r.horses.find(x=>x.u===+u);return h?` ${esc(h.name).slice(0,6)}`:""}; const line=m=>["◎","○","▲","△"].map(k=>{const e=Object.entries(m).find(([u,v])=>v===k);return e?`${k}${e[0]}${nmOf(e[0])}`:""}).filter(Boolean).join("　");
+        const a=ai===1?r.am.marks:r.am.nn_marks, b=ai===1?r.marks:(r.nn?r.nn.marks:{}); const ha=Object.entries(a).find(([u,v])=>v==="◎")?.[0], hb=Object.entries(b).find(([u,v])=>v==="◎")?.[0];
+        return `<div class="card"><b>朝予想（${esc(r.am.asof)}・オッズ未反映）→ 確定予想（オッズ${esc(r.odds_time)}時点）</b><div class="note">朝：${line(a)}<br>確定：${line(b)}${ha&&hb?(ha===hb?"　（◎そのまま）":`　（オッズを加味して ◎が ${ha}→${hb} に）`):""}</div></div>`})():"")
       +(r.pred&&ai===1?`<div class="card">${betList(r.hon,"本線（的中率重視・◎軸流し）")}${betList(r.myo,"妙味（期待値重視・参考）","馬連・三連複の期待値買いは参考扱い。点数は目安。")}${!r.hon.length&&!r.myo.length?'<div class="sub">このレースの買い目は保存されていません</div>':""}</div>`:"")
       +(r.pred&&ai===2&&r.nn?(()=>{const strong=r.horses.filter(h=>nh[h.u]&&nh[h.u].own/h.mk>=1.5).sort((a,b)=>(nh[b.u].own/b.mk)-(nh[a.u].own/a.mk)).slice(0,5); const nb=(r.nn.picks||[]).map(x=>({type:x.券種,combo:x.組,p:x.確率,odds:x.オッズ,ev:x.期待値}));
         return `<div class="card"><b>市場より強気</b><div class="note">新モデルの自前勝率がオッズから見た確率の1.5倍以上ある馬。</div>${strong.length?strong.map(h=>`<div class="anacard ${finCls(h)}"><div class="u">${h.u}</div><div><b>${esc(h.name)}</b><div class="sub">${h.pop}番人気・単勝${fx(h.odds)}倍${h.fin?` ｜ 結果 <b>${h.fin}着</b>`:""}</div></div><div class="p3">×${fx(nh[h.u].own/h.mk,1)}<small>自前÷市場</small></div></div>`).join(""):'<div class="sub">該当なし</div>'}</div><div class="card">${betList(nb,"NN本線（◎軸流し）")||'<div class="sub">買い目なし</div>'}</div>`})():"")
